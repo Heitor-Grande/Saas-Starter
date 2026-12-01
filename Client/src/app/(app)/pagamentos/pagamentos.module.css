@@ -1,0 +1,26 @@
+.pagina:global(.audit-page) {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.conteudo {
+  display: grid;
+  align-content: start;
+  min-height: 0;
+  min-width: 0;
+  gap: 0.85rem;
+  overflow: auto;
+}
+
+.pix {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+
+.codigo {
+  flex: 1 1 16rem;
+  min-width: 0;
+}

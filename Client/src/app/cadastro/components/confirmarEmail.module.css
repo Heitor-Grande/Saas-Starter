@@ -1,0 +1,49 @@
+.dialogo:global(.modal-dialog) {
+  max-width: 28rem;
+}
+
+.superficie {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-soft);
+}
+
+.cabecalho {
+  background: var(--color-surface-soft);
+  border-color: var(--color-border);
+}
+
+.instrucao {
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.codigo :global(.form-control) {
+  background-color: var(--color-surface-soft);
+  border-color: var(--color-border);
+  text-align: center;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.35em;
+}
+
+.codigo :global(.form-control:focus) {
+  border-color: var(--color-primary);
+}
+
+.acoes:global(.modal-footer) {
+  display: grid;
+  justify-content: stretch;
+  gap: 0.5rem;
+  border-color: var(--color-border);
+}
+
+.reenviar:global(.btn-link) {
+  color: var(--color-primary);
+}
+
+.reenviar:global(.btn-link:hover) {
+  color: var(--color-primary-hover);
+}

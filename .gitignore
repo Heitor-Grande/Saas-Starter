@@ -69,6 +69,7 @@ web_modules/
 .env
 .env.*
 !.env.example
+!.env.dev
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache
@@ -82,9 +83,6 @@ out
 .nuxt
 dist
 .output
-
-# NitroJS
-.nitro/
 
 # Gatsby files
 .cache/
@@ -148,10 +146,9 @@ vite.config.ts.timestamp-*
 # Astro generated types
 .astro/
 
-# Turbo Repo (https://turborepo.dev/)
+# Turbo Repo
 .turbo
 
-# Nx (https://nx.dev/)
-.nx/cache
-.nx/workspace-data
-.nx/migrate-runs
+
+.next/
+.next-dev/

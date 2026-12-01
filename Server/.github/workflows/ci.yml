@@ -1,0 +1,53 @@
+name: Build and Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-tests:
+    name: Build and Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_HOST: localhost
+      DATABASE_PORT: "5432"
+      DATABASE_USER: test
+      DATABASE_PASSWORD: test
+      DATABASE_NAME: saas_starter_test
+      DATABASE_SSL: "false"
+      JWT_SECRET: jwt-secret-exclusivo-para-testes
+      JWT_EXPIRES_IN_SECONDS: "3600"
+      RECUPERACAO_SENHA_JWT_EXPIRES_IN_SECONDS: "900"
+      CADASTRO_EMAIL_JWT_EXPIRES_IN_SECONDS: "900"
+      BCRYPT_SALT_ROUNDS: "10"
+      PORT: "3000"
+      RATE_LIMIT_WINDOW_MS: "60000"
+      RATE_LIMIT_MAX: "15"
+      CRYPTO_ALGORITHM: aes-256-gcm
+      CRYPTO_RANDONBYTES: "6"
+      CRYPTO_TAMANHOCHAVE: "16"
+      CRYPTO_SEPARADOR: ';'
+      NODE_CRYPTO_KEY: 'zxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+      SMTP_PASSWORD: smtp-exclusivo-para-testes
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test -- --runInBand
+
+      - name: Build application
+        run: npm run build
