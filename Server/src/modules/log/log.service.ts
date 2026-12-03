@@ -15,7 +15,9 @@ export class LogService {
         log.organizacaoid,
         organizacoes.nome AS organizacaonome,
         log.feitoporusuarioid,
-        COALESCE(usuarios.nome, 'Mercado Pago') AS usuarionome,
+        COALESCE(usuarios.nome,
+          CASE WHEN log.depois->>'origem' = 'faturamento_pix' THEN 'Sistema'
+            ELSE 'Mercado Pago' END) AS usuarionome,
         COALESCE(usuarios.email, '') AS usuarioemail,
         COALESCE(perfis.nome, 'Integração') AS perfil,
         log.feitoem,

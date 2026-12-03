@@ -19,6 +19,7 @@ export class ConfiguracaoGlobalService {
     const result = await postgresPool.query<ConfiguracaoGlobalDto>(
       `SELECT id, nome_aplicacao, email_suporte, smtp_servidor, smtp_porta,
         smtp_usuario, smtp_senha, smtp_remetente_nome, smtp_remetente_email,
+        intervalo_faturamento_pix_segundos, intervalo_atualizacao_pix_segundos,
         criado_em, atualizado_em, atualizadoporusuarioid
       FROM configuracao_global WHERE id = 1`,
     );
@@ -43,7 +44,8 @@ export class ConfiguracaoGlobalService {
       const anteriorResult = await client.query<ConfiguracaoGlobalDto>(
         `SELECT id, nome_aplicacao, email_suporte, smtp_servidor, smtp_porta,
           smtp_usuario, smtp_remetente_nome, smtp_remetente_email, criado_em,
-          atualizado_em, atualizadoporusuarioid
+          atualizado_em, atualizadoporusuarioid,
+          intervalo_faturamento_pix_segundos, intervalo_atualizacao_pix_segundos
         FROM configuracao_global WHERE id = 1 FOR UPDATE`,
       );
       const anterior = anteriorResult.rows[0];
@@ -54,11 +56,14 @@ export class ConfiguracaoGlobalService {
           smtp_servidor = $3, smtp_porta = $4,
           smtp_usuario = $5, smtp_senha = COALESCE(NULLIF($6, ''), smtp_senha),
           smtp_remetente_nome = $7, smtp_remetente_email = $8,
-          atualizado_em = CURRENT_TIMESTAMP, atualizadoporusuarioid = $9
+          atualizado_em = CURRENT_TIMESTAMP, atualizadoporusuarioid = $9,
+          intervalo_faturamento_pix_segundos = COALESCE($10, intervalo_faturamento_pix_segundos),
+          intervalo_atualizacao_pix_segundos = COALESCE($11, intervalo_atualizacao_pix_segundos)
         WHERE id = 1
         RETURNING id, nome_aplicacao, email_suporte, smtp_servidor, smtp_porta,
           smtp_usuario, smtp_remetente_nome, smtp_remetente_email, criado_em,
-          atualizado_em, atualizadoporusuarioid`,
+          atualizado_em, atualizadoporusuarioid,
+          intervalo_faturamento_pix_segundos, intervalo_atualizacao_pix_segundos`,
         [
           dados.nome_aplicacao,
           dados.email_suporte,
@@ -69,6 +74,8 @@ export class ConfiguracaoGlobalService {
           dados.smtp_remetente_nome,
           dados.smtp_remetente_email,
           usuarioId,
+          dados.intervalo_faturamento_pix_segundos,
+          dados.intervalo_atualizacao_pix_segundos,
         ],
       );
       const configuracao = result.rows[0];
@@ -88,9 +95,7 @@ export class ConfiguracaoGlobalService {
   }
 
   /** Normaliza e valida os campos da configuração global. */
-  private validar(
-    dto: UpdateConfiguracaoGlobalDto,
-  ): Required<UpdateConfiguracaoGlobalDto> {
+  private validar(dto: UpdateConfiguracaoGlobalDto) {
     const dados = {
       nome_aplicacao: dto.nome_aplicacao?.trim(),
       email_suporte: dto.email_suporte?.trim() || null,
@@ -100,7 +105,24 @@ export class ConfiguracaoGlobalService {
       smtp_senha: dto.smtp_senha || null,
       smtp_remetente_nome: dto.smtp_remetente_nome?.trim() || null,
       smtp_remetente_email: dto.smtp_remetente_email?.trim() || null,
+      intervalo_faturamento_pix_segundos:
+        dto.intervalo_faturamento_pix_segundos,
+      intervalo_atualizacao_pix_segundos:
+        dto.intervalo_atualizacao_pix_segundos,
     };
+    for (const intervalo of [
+      dados.intervalo_faturamento_pix_segundos,
+      dados.intervalo_atualizacao_pix_segundos,
+    ]) {
+      if (
+        intervalo !== undefined &&
+        (!Number.isInteger(intervalo) || intervalo < 1 || intervalo > 2_147_483)
+      ) {
+        throw new BadRequestException(
+          'Informe os intervalos do Pix em segundos inteiros entre 1 e 2.147.483.',
+        );
+      }
+    }
     if (!dados.nome_aplicacao || dados.nome_aplicacao.length > 100)
       throw new BadRequestException(
         'O nome da aplicação deve ter entre 1 e 100 caracteres.',

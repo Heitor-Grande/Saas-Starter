@@ -8,10 +8,22 @@ import { FormCheckbox } from "@/components/ui/FormCheckbox";
 import { FormInput } from "@/components/ui/FormInput";
 import { Loading } from "@/components/ui/Loading";
 import { SectionHeader } from "@/components/ui/SectionHeader";
-import type { CurrentUser } from "@/mocks/currentUser";
 import { apiRequest } from "@/util/apiRequest";
 import { getTokenCookie } from "@/util/getTokenCookie";
 import { mascararCpf, mascararTelefone } from "@/util/mascaras";
+
+interface CurrentUser {
+  fullName: string;
+  socialName: string;
+  cpf: string;
+  birthDate: string;
+  email: string;
+  phone: string;
+  active: boolean;
+  organization: string;
+  profile: string;
+  jobTitle: string;
+}
 
 type EditableField = Exclude<keyof CurrentUser, "active">;
 type UserErrors = Partial<Record<EditableField, string>>;

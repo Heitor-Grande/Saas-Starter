@@ -45,7 +45,7 @@ function filterNavigationByPermissions(
   allowedPermissions: Set<string>
 ): NavigationItem[] {
   return items.flatMap((item) => {
-    if (!allowedPermissions.has(item.permissao)) {
+    if (item.permissao && !allowedPermissions.has(item.permissao)) {
       return [];
     }
 

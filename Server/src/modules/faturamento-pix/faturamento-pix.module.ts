@@ -1,6 +1,8 @@
 import { Injectable, Logger, Module } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { postgresPool } from '../../shared/infrastructure/database/postgres/postgres';
 import { executarEmTransacao } from '../../util/executar-em-transacao/executar-em-transacao';
+import { avisarMensalidadesPix } from './avisar-mensalidades';
 import { dataCivilSaoPaulo } from './calendario';
 import { gerarMensalidadesPix } from './gerar-mensalidades';
 import { PagamentoPixController } from './pagamento-pix.controller';
@@ -26,8 +28,22 @@ class AgendamentoFaturamentoPix
     clearTimeout(this.timer);
   }
 
-  /** Gera mensalidades com exclusão entre instâncias e agenda o próximo ciclo após terminar. */
+  /** Gera mensalidades, processa avisos pendentes e agenda o próximo ciclo. */
   private async executar(): Promise<void> {
+    let intervaloSegundos = 60;
+    try {
+      const { rows } = await postgresPool.query<{
+        intervalo_faturamento_pix_segundos: number;
+      }>(
+        'SELECT intervalo_faturamento_pix_segundos FROM configuracao_global WHERE id = 1',
+      );
+      intervaloSegundos =
+        rows[0]?.intervalo_faturamento_pix_segundos ?? intervaloSegundos;
+    } catch {
+      this.logger.warn(
+        'Intervalo do faturamento Pix indisponível. Usando 60 segundos neste ciclo.',
+      );
+    }
     try {
       const total = await executarEmTransacao(async (client) => {
         const { rows } = await client.query<{ adquirido: boolean }>(
@@ -42,9 +58,19 @@ class AgendamentoFaturamentoPix
       this.logger.error(
         'Falha ao gerar mensalidades Pix. A rotina será tentada novamente.',
       );
+    }
+    try {
+      const falhas = await avisarMensalidadesPix();
+      if (falhas > 0)
+        this.logger.warn(`Avisos Pix com falha de envio: ${falhas}.`);
+    } catch {
+      this.logger.error('Falha ao processar os avisos de mensalidades Pix.');
     } finally {
       if (!this.encerrado) {
-        this.timer = setTimeout(() => void this.executar(), 60_000);
+        this.timer = setTimeout(
+          () => void this.executar(),
+          intervaloSegundos * 1_000,
+        );
         this.timer.unref();
       }
     }

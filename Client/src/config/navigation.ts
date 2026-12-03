@@ -3,13 +3,10 @@ export interface NavigationItem {
   href?: string;
   label: string;
   description: string;
-  permissao:
-    | "AcessoDashboardGeral"
-    | "AcessoMinhaOrganização"
+  permissao?:
     | "VisualizarOrganização"
     | "VisualizarUsuarios"
     | "AdminPagamentos"
-    | "AcessoSistema"
     | "VisualizaDashboardAdmin"
     | "VisualizaLogsAuditoria"
     | "VisualizaConfigGlobal"
@@ -20,19 +17,15 @@ export interface NavigationItem {
   children?: NavigationItem[];
 }
 
-export type NavigationLink = Omit<NavigationItem, "permissao"> & { href: string };
-
 export const mainNavigation: NavigationItem[] = [
   {
     id: "general-dashboard",
-    permissao: "AcessoDashboardGeral",
     href: "/dashboard",
     label: "Dashboard Geral",
     description: "Indicadores"
   },
   {
     id: "my-organization",
-    permissao: "AcessoMinhaOrganização",
     label: "Minha Organização",
     description: "Dados e membros da organização",
     children: [
@@ -61,7 +54,6 @@ export const mainNavigation: NavigationItem[] = [
   },
   {
     id: "system",
-    permissao: "AcessoSistema",
     label: "Sistema",
     description: "Operação e parâmetros",
     children: [
@@ -116,26 +108,5 @@ export const mainNavigation: NavigationItem[] = [
       },
     ]
 
-  }
-];
-
-export const authNavigation: NavigationLink[] = [
-  {
-    id: "login",
-    href: "/login",
-    label: "Login",
-    description: "Entrada demonstrativa"
-  },
-  {
-    id: "signup",
-    href: "/cadastro",
-    label: "Cadastro",
-    description: "Criação simulada"
-  },
-  {
-    id: "recover",
-    href: "/recuperar-senha",
-    label: "Recuperar senha",
-    description: "Fluxo visual"
   }
 ];

@@ -12,11 +12,3 @@ export function dataCivilSaoPaulo(data: Date): string {
     .map((tipo) => partes.find(({ type }) => type === tipo)?.value)
     .join('-');
 }
-
-/** Retorna a primeira competência Pix (AAAA-MM) conforme a data civil do cadastro. */
-export function primeiraCompetenciaPix(data: Date): string {
-  const [ano, mes, dia] = dataCivilSaoPaulo(data).split('-').map(Number);
-  const proximoMes = dia >= 21;
-  const referencia = new Date(Date.UTC(ano, mes - 1 + Number(proximoMes), 1));
-  return referencia.toISOString().slice(0, 7);
-}

@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { Form, type FormSelectProps as BootstrapSelectProps } from "react-bootstrap";
+import { FormFieldLabel } from "./FormFieldLabel";
 
 export interface FormSelectProps extends Omit<BootstrapSelectProps, "id"> {
   id: string;
   label: string;
   children: ReactNode;
   helperText?: string;
+  tooltip?: string;
   error?: string;
 }
 
@@ -14,12 +16,13 @@ export function FormSelect({
   label,
   children,
   helperText,
+  tooltip,
   error,
   ...selectProps
 }: FormSelectProps) {
   return (
     <Form.Group controlId={id}>
-      <Form.Label>{label}</Form.Label>
+      <FormFieldLabel id={id} label={label} required={selectProps.required} tooltip={tooltip} />
       <Form.Select {...selectProps} isInvalid={Boolean(error)}>
         {children}
       </Form.Select>

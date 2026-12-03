@@ -5,15 +5,13 @@ import {
 } from '@nestjs/common';
 import { createHash, randomInt } from 'node:crypto';
 import type { JwtPayload as JsonWebTokenPayload } from 'jsonwebtoken';
-import nodemailer from 'nodemailer';
 import { postgresPool } from '../../shared/infrastructure/database/postgres/postgres';
 import { generateHash, validateHash } from '../../util/bcrypt/bcrypt';
 import { criarLog } from '../../util/criar-log/criar-log';
 import { executarEmTransacao } from '../../util/executar-em-transacao/executar-em-transacao';
 import { signJwtPayload, verifyJwtPayload } from '../../util/jwt/jwt';
-import { descriptografar } from '../../util/nodeCrypto/nodeCrypto';
+import { carregarSmtp } from '../../util/carregar-smtp/carregar-smtp';
 import { validarForcaSenha } from '../../util/validar-forca-senha/validar-forca-senha';
-import { primeiraCompetenciaPix } from '../faturamento-pix/calendario';
 import { garantirMensalidadeAtivacaoPix } from '../faturamento-pix/gerar-mensalidades';
 import type {
   CadastroInicialDto,
@@ -28,16 +26,6 @@ type TokenConfirmacaoCadastro = JsonWebTokenPayload & {
   finalidade: 'confirmacao-cadastro';
   codigoHash: string;
   cadastroHash: string;
-};
-
-type ConfiguracaoSmtp = {
-  nome_aplicacao: string;
-  smtp_servidor: string | null;
-  smtp_porta: number | null;
-  smtp_usuario: string | null;
-  smtp_senha: string | null;
-  smtp_remetente_nome: string | null;
-  smtp_remetente_email: string | null;
 };
 
 @Injectable()
@@ -115,8 +103,6 @@ export class CadastroInicialService {
     );
     try {
       return await executarEmTransacao(async (client) => {
-        const agora = new Date();
-        const primeiraCompetencia = primeiraCompetenciaPix(agora);
         const organizacaoResult =
           await client.query<CadastroInicialOrganizacaoDto>(
             `INSERT INTO organizacoes (
@@ -140,7 +126,10 @@ export class CadastroInicialService {
             status_pagamento
           ) VALUES (
             $1, $2, $3, NULL, $4, $5, $6, $7, $8, $9, $10,
-            CURRENT_TIMESTAMP, NULL, CURRENT_TIMESTAMP, NULL, $11::date, 'PIX', 'PENDENTE'
+            CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo', NULL,
+            CURRENT_TIMESTAMP, NULL,
+            date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date,
+            'PIX', 'PENDENTE'
           )
           RETURNING
             id,
@@ -170,11 +159,9 @@ export class CadastroInicialService {
               organizacao.bairro,
               organizacao.cidade,
               organizacao.estado,
-              `${primeiraCompetencia}-01`,
             ],
           );
         const organizacaoCriada = organizacaoResult.rows[0];
-        await garantirMensalidadeAtivacaoPix(client, organizacaoCriada.id);
 
         const usuarioResult = await client.query<CadastroInicialUsuarioDto>(
           `INSERT INTO usuarios (
@@ -254,6 +241,12 @@ export class CadastroInicialService {
             [usuarioCriado.id, organizacaoCriada.id],
           );
 
+        await garantirMensalidadeAtivacaoPix(
+          client,
+          organizacaoCriada.id,
+          usuarioCriado.id,
+        );
+
         await criarLog(
           {
             organizacaoid: organizacaoCriada.id,
@@ -314,36 +307,9 @@ export class CadastroInicialService {
   }
 
   private async enviarCodigo(email: string, codigo: string): Promise<void> {
-    const result = await postgresPool.query<ConfiguracaoSmtp>(
-      `SELECT nome_aplicacao, smtp_servidor, smtp_porta, smtp_usuario,
-        smtp_senha, smtp_remetente_nome, smtp_remetente_email
-       FROM configuracao_global WHERE id = 1`,
-    );
-    const config = result.rows[0];
-    if (
-      !config?.smtp_servidor ||
-      !config.smtp_porta ||
-      !config.smtp_usuario ||
-      !config.smtp_senha ||
-      !config.smtp_remetente_email
-    ) {
-      throw new Error('Configuração SMTP incompleta.');
-    }
-
-    const transporter = nodemailer.createTransport({
-      host: config.smtp_servidor,
-      port: config.smtp_porta,
-      secure: config.smtp_porta === 465,
-      auth: {
-        user: config.smtp_usuario,
-        pass: descriptografar(config.smtp_senha),
-      },
-    });
+    const { transporter, from } = await carregarSmtp();
     await transporter.sendMail({
-      from: {
-        name: config.smtp_remetente_nome || config.nome_aplicacao,
-        address: config.smtp_remetente_email,
-      },
+      from,
       to: email,
       subject: `${codigo} é o seu código de confirmação`,
       text: `Seu código de confirmação de cadastro é ${codigo}. Ele expira em ${Math.ceil(this.validadeConfirmacaoSegundos / 60)} minutos.`,

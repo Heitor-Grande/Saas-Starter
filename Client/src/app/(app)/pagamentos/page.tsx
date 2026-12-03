@@ -26,6 +26,7 @@ type Pagamentos = {
   metodo: string;
   status: string;
   geracao_inicial: string | null;
+  intervalo_atualizacao_pix_segundos: number;
   mensalidades: Mensalidade[];
 };
 
@@ -63,7 +64,6 @@ async function carregar(path: string, signal: AbortSignal, method: "GET" | "POST
 export default function PagamentosPage() {
   const [pagamentos, setPagamentos] = useState<Pagamentos>();
   const [pagina, setPagina] = useState(1);
-  const [recarregar, setRecarregar] = useState(0);
   const [carregando, setCarregando] = useState(true);
   const [ocupado, setOcupado] = useState<string>();
   const [erro, setErro] = useState("");
@@ -87,14 +87,20 @@ export default function PagamentosPage() {
     if (ocupado) return;
     const controle = new AbortController();
     consulta.current = controle;
+    let proximaAtualizacao: number | undefined;
+    let intervaloAtualizacaoMs = 5_000;
 
     async function atualizar() {
       try {
         const dados = await carregar("/pagamentos", controle.signal);
         if (controle.signal.aborted) return;
-        if (dados.mensalidades.some((item) => item.quitado_em && anteriores.current.some((anterior) =>
-          anterior.id === item.id && !anterior.quitado_em))) {
+        intervaloAtualizacaoMs = (dados.intervalo_atualizacao_pix_segundos ?? 5) * 1_000;
+        const pagamentoConfirmado = dados.mensalidades.some((item) => item.quitado_em && anteriores.current.some((anterior) =>
+          anterior.id === item.id && !anterior.quitado_em));
+        if (pagamentoConfirmado) {
           setMensagem("Pagamento realizado com sucesso.");
+        }
+        if (pagamentoConfirmado || (anteriores.current.length === 0 && dados.status === "PAGO")) {
           window.dispatchEvent(new Event("pix-confirmado"));
         }
         anteriores.current = dados.mensalidades;
@@ -108,6 +114,16 @@ export default function PagamentosPage() {
       } finally {
         if (!controle.signal.aborted) {
           setCarregando(false);
+          const agora = Date.now();
+          const temPixPendente = anteriores.current.some((item) =>
+            !item.quitado_em &&
+            item.tentativa_status === "PENDENTE" &&
+            item.expira_em &&
+            Date.parse(item.expira_em) > agora
+          );
+          if (temPixPendente) {
+            proximaAtualizacao = window.setTimeout(atualizar, intervaloAtualizacaoMs);
+          }
         }
       }
     }
@@ -115,8 +131,9 @@ export default function PagamentosPage() {
     void atualizar();
     return () => {
       controle.abort();
+      window.clearTimeout(proximaAtualizacao);
     };
-  }, [ocupado, recarregar]);
+  }, [ocupado]);
 
   useEffect(() => () => envio.current?.abort(), []);
 
@@ -228,8 +245,6 @@ export default function PagamentosPage() {
             <Card.Body>
               <DataTable header={<div className="card-heading d-flex flex-wrap gap-2 w-100">
                 <h2>Histórico de mensalidades</h2>
-                <Button size="sm" variant="outline-secondary" disabled={!!ocupado}
-                  onClick={() => setRecarregar((valor) => valor + 1)}>Atualizar pagamentos</Button>
               </div>}
                 columns={colunas} data={mensalidades} getRowKey={(item) => item.id}
                 page={pagina} onPageChange={setPagina} emptyMessage="Nenhuma mensalidade no histórico." />

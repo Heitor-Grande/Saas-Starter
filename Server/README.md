@@ -57,7 +57,9 @@ As regras detalhadas estão em [agents/AGENTS.md](../agents/AGENTS.md).
 
 Para habilitar a geração, aplique em ordem as migrations aprovadas `11-faturamento-pix.sql` e `12-planos-valor-positivo.sql` antes de iniciar esta versão. A primeira migration registra a competência inicial das organizações Pix existentes com base na data de implantação em São Paulo.
 
-O backend verifica as competências elegíveis ao iniciar e a cada minuto. A rotina recupera competências perdidas desde a competência inicial da organização. Novos cadastros Pix geram a primeira mensalidade na transação do cadastro para permitir pagamento imediato e mantêm a competência e o vencimento calculados pelo calendário. A criação da mensalidade não chama o Mercado Pago.
+O backend verifica as competências elegíveis ao iniciar e após o intervalo definido em **Configurações Globais → Pix**, com padrão de 60 segundos após cada ciclo. O cadastro Pix gera a primeira mensalidade no próprio mês para permitir o pagamento imediato. As mensalidades seguintes vencem no dia do cadastro, limitado ao último dia de cada mês, e são geradas cinco dias antes, inclusive quando essa data cai no mês anterior. A rotina recupera competências faltantes desde a competência inicial cadastrada e preserva os vencimentos das mensalidades já emitidas.
+
+Aplique as migrations aprovadas `19-calendario-e-aviso-mensalidades-pix.sql` e `20-intervalos-faturamento-pix.sql` após a migration 18 e antes de iniciar esta versão. Cada nova mensalidade em aberto fica pendente de aviso ao usuário responsável pela organização. O backend usa o SMTP das Configurações Globais, consome o aviso antes de enviar e registra falhas no log, sem reenvio automático.
 
 Configure `MERCADO_PAGO_ACCESS_TOKEN` no ambiente do backend. `MERCADO_PAGO_BASE_URL` aponta para `https://api.mercadopago.com` por padrão. Use credenciais de teste para homologação.
 
@@ -71,7 +73,7 @@ No painel da integração, habilite o evento **Order (Mercado Pago)** e cadastre
 
 O webhook valida a assinatura, consulta a Order pela API e aplica seu estado em uma transação. Uma falha no processamento devolve HTTP 503 para permitir o reenvio pelo Mercado Pago. Reembolsos alteram o histórico e preservam a quitação. Para recuperar notificações de Orders já conhecidas durante a transição, use o reenvio na aba Webhooks da integração, quando disponível.
 
-`GET /pagamentos` lista o estado persistido das mensalidades da organização autenticada. `POST /pagamentos/:id/pix` solicita a emissão do Pix. `POST /pagamentos/ativacao/pix` prepara a primeira mensalidade para uma organização Pix pendente que ainda não a recebeu. Na tela, **Atualizar pagamentos** recarrega o estado salvo pelo backend.
+`GET /pagamentos` lista o estado persistido das mensalidades da organização autenticada. A tela usa essa rota ao abrir e durante a espera pela confirmação de um Pix válido, no intervalo definido em **Configurações Globais → Pix**, com padrão de 5 segundos. `POST /pagamentos/:id/pix` solicita a emissão do Pix. `POST /pagamentos/ativacao/pix` prepara a primeira mensalidade para uma organização Pix pendente que ainda não a recebeu.
 
 ## Objetivo final
 

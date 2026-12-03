@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Alert, Button, Card, Col, Form, Nav, Row, Tab } from "react-bootstrap";
+import { Alert, Button, Card, Col, Form, Row } from "react-bootstrap";
 import { FeedbackState } from "@/components/ui/FeedbackState";
 import { FormInput } from "@/components/ui/FormInput";
 import { Loading } from "@/components/ui/Loading";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { apiRequest } from "@/util/apiRequest";
 import { getTokenCookie } from "@/util/getTokenCookie";
+import styles from "./configuracoes-globais.module.css";
 
-type SettingsTab = "general" | "smtp";
 interface Settings {
   nome_aplicacao: string;
   email_suporte: string | null;
@@ -18,18 +18,30 @@ interface Settings {
   smtp_usuario: string | null;
   smtp_remetente_nome: string | null;
   smtp_remetente_email: string | null;
+  intervalo_faturamento_pix_segundos: number | null;
+  intervalo_atualizacao_pix_segundos: number | null;
 }
 interface ApiResponse<T> {
   message?: string;
   data?: T;
 }
-const tabLabels: Record<SettingsTab, string> = {
-  general: "Geral",
-  smtp: "SMTP",
-};
+function camposEditaveis(dados: Settings): Settings {
+  return {
+    nome_aplicacao: dados.nome_aplicacao,
+    email_suporte: dados.email_suporte,
+    smtp_servidor: dados.smtp_servidor,
+    smtp_porta: dados.smtp_porta,
+    smtp_usuario: dados.smtp_usuario,
+    smtp_remetente_nome: dados.smtp_remetente_nome,
+    smtp_remetente_email: dados.smtp_remetente_email,
+    intervalo_faturamento_pix_segundos:
+      dados.intervalo_faturamento_pix_segundos,
+    intervalo_atualizacao_pix_segundos:
+      dados.intervalo_atualizacao_pix_segundos,
+  };
+}
 
 export default function GlobalSettingsPage() {
-  const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [smtpPassword, setSmtpPassword] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -63,7 +75,7 @@ export default function GlobalSettingsPage() {
             result?.message ||
               "Não foi possível carregar as configurações globais.",
           );
-        if (active) setSettings(result.data);
+        if (active) setSettings(camposEditaveis(result.data));
       } catch (error) {
         if (active)
           setLoadError(
@@ -90,6 +102,24 @@ export default function GlobalSettingsPage() {
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!settings) return;
+    const intervalos = [
+      settings.intervalo_faturamento_pix_segundos,
+      settings.intervalo_atualizacao_pix_segundos,
+    ];
+    if (
+      intervalos.some(
+        (valor) =>
+          valor === null ||
+          !Number.isInteger(valor) ||
+          valor < 1 ||
+          valor > 2_147_483,
+      )
+    ) {
+      setFormError(
+        "Informe os dois intervalos do Pix em segundos inteiros entre 1 e 2.147.483.",
+      );
+      return;
+    }
     setIsSaving(true);
     setFormError("");
     try {
@@ -112,7 +142,7 @@ export default function GlobalSettingsPage() {
           result?.message ||
             "Não foi possível salvar as configurações globais.",
         );
-      setSettings(result.data);
+      setSettings(camposEditaveis(result.data));
       setSmtpPassword("");
       setSuccess("Configurações globais atualizadas com sucesso.");
     } catch (error) {
@@ -151,173 +181,192 @@ export default function GlobalSettingsPage() {
     );
 
   return (
-    <div className="audit-page">
+    <div className={`audit-page ${styles.page}`}>
       <SectionHeader
         eyebrow="Sistema"
         title="Configurações Globais"
         description="Defina parâmetros compartilhados por toda a aplicação e suas organizações."
       />
-      <Tab.Container
-        activeKey={activeTab}
-        mountOnEnter
-        unmountOnExit
-        onSelect={(key) =>
-          key && key in tabLabels && setActiveTab(key as SettingsTab)
-        }
-      >
-        <Card className="app-card global-settings-card">
-          <div className="global-settings-tabs-wrap">
-            <Nav variant="tabs" className="global-settings-tabs">
-              {Object.entries(tabLabels).map(([key, label]) => (
-                <Nav.Item key={key}>
-                  <Nav.Link eventKey={key}>{label}</Nav.Link>
-                </Nav.Item>
-              ))}
-            </Nav>
+      <Card className={`app-card global-settings-card ${styles.card}`}>
+        <Form onSubmit={handleSave}>
+          <Card.Body className={styles.body}>
+            <section aria-labelledby="global-settings-general">
+              <div className="global-settings-section-heading">
+                <h2 id="global-settings-general">Informações da aplicação</h2>
+                <p>Parâmetros usados como padrão em todas as organizações.</p>
+              </div>
+              <Row className="g-3">
+                <Col md={6}>
+                  <FormInput
+                    id="applicationName"
+                    label="Nome da aplicação"
+                    value={settings.nome_aplicacao}
+                    maxLength={100}
+                    onChange={(event) =>
+                      update("nome_aplicacao", event.target.value)
+                    }
+                    required
+                  />
+                </Col>
+                <Col md={6}>
+                  <FormInput
+                    id="supportEmail"
+                    label="E-mail de suporte"
+                    type="email"
+                    value={settings.email_suporte ?? ""}
+                    maxLength={255}
+                    onChange={(event) =>
+                      update("email_suporte", event.target.value || null)
+                    }
+                  />
+                </Col>
+              </Row>
+            </section>
+            <div className="global-settings-divider" aria-hidden="true" />
+            <section aria-labelledby="global-settings-smtp">
+              <div className="global-settings-section-heading">
+                <h2 id="global-settings-smtp">Servidor de e-mail</h2>
+                <p>
+                  Configure o servidor usado pela aplicação para enviar
+                  mensagens.
+                </p>
+              </div>
+              <Row className="g-3">
+                <Col md={8}>
+                  <FormInput
+                    id="smtpServer"
+                    label="Servidor SMTP"
+                    value={settings.smtp_servidor ?? ""}
+                    maxLength={255}
+                    onChange={(event) =>
+                      update("smtp_servidor", event.target.value || null)
+                    }
+                  />
+                </Col>
+                <Col md={4}>
+                  <FormInput
+                    id="smtpPort"
+                    label="Porta"
+                    type="number"
+                    min={1}
+                    max={65535}
+                    value={settings.smtp_porta ?? ""}
+                    onChange={(event) =>
+                      update(
+                        "smtp_porta",
+                        event.target.value ? Number(event.target.value) : null,
+                      )
+                    }
+                  />
+                </Col>
+                <Col md={6}>
+                  <FormInput
+                    id="smtpUsername"
+                    label="Usuário"
+                    maxLength={255}
+                    value={settings.smtp_usuario ?? ""}
+                    autoComplete="off"
+                    onChange={(event) =>
+                      update("smtp_usuario", event.target.value || null)
+                    }
+                  />
+                </Col>
+                <Col md={6}>
+                  <FormInput
+                    id="smtpPassword"
+                    label="Senha SMTP"
+                    type="password"
+                    value={smtpPassword}
+                    helperText="Preencha apenas para definir uma nova senha."
+                    autoComplete="new-password"
+                    onChange={(event) => setSmtpPassword(event.target.value)}
+                  />
+                </Col>
+                <Col md={6}>
+                  <FormInput
+                    id="senderName"
+                    label="Nome do remetente"
+                    value={settings.smtp_remetente_nome ?? ""}
+                    maxLength={100}
+                    onChange={(event) =>
+                      update("smtp_remetente_nome", event.target.value || null)
+                    }
+                  />
+                </Col>
+                <Col md={6}>
+                  <FormInput
+                    id="senderEmail"
+                    label="E-mail do remetente"
+                    type="email"
+                    value={settings.smtp_remetente_email ?? ""}
+                    maxLength={255}
+                    onChange={(event) =>
+                      update("smtp_remetente_email", event.target.value || null)
+                    }
+                  />
+                </Col>
+              </Row>
+            </section>
+            <div className="global-settings-divider" aria-hidden="true" />
+            <section aria-labelledby="global-settings-pix">
+              <div className="global-settings-section-heading">
+                <h2 id="global-settings-pix">Pix</h2>
+              </div>
+              <Row className="g-3">
+                <Col md={6}>
+                  <FormInput
+                    id="intervaloFaturamentoPix"
+                    label="Intervalo do faturamento (segundos)"
+                    tooltip="Espera após cada ciclo de geração de mensalidades e envio de avisos."
+                    type="number"
+                    min={1}
+                    max={2_147_483}
+                    required
+                    value={settings.intervalo_faturamento_pix_segundos ?? ""}
+                    onChange={(event) =>
+                      update(
+                        "intervalo_faturamento_pix_segundos",
+                        event.target.value === ""
+                          ? null
+                          : Number(event.target.value),
+                      )
+                    }
+                  />
+                </Col>
+                <Col md={6}>
+                  <FormInput
+                    id="intervaloAtualizacaoPix"
+                    label="Intervalo de atualização da tela (segundos)"
+                    tooltip="Espera entre consultas ao backend enquanto há um Pix válido aguardando pagamento."
+                    type="number"
+                    min={1}
+                    max={2_147_483}
+                    required
+                    value={settings.intervalo_atualizacao_pix_segundos ?? ""}
+                    onChange={(event) =>
+                      update(
+                        "intervalo_atualizacao_pix_segundos",
+                        event.target.value === ""
+                          ? null
+                          : Number(event.target.value),
+                      )
+                    }
+                  />
+                </Col>
+              </Row>
+            </section>
+          </Card.Body>
+          <div className={`global-settings-actions ${styles.actions}`}>
+            <Button
+              type="submit"
+              className="starter-button"
+              disabled={isSaving}
+            >
+              {isSaving ? "Salvando..." : "Salvar configurações"}
+            </Button>
           </div>
-          <Form onSubmit={handleSave}>
-            <Card.Body>
-              <Tab.Content>
-                <Tab.Pane eventKey="general">
-                  <div className="global-settings-section-heading">
-                    <h2>Informações da aplicação</h2>
-                    <p>
-                      Parâmetros usados como padrão em todas as organizações.
-                    </p>
-                  </div>
-                  <Row className="g-3">
-                    <Col md={6}>
-                      <FormInput
-                        id="applicationName"
-                        label="Nome da aplicação"
-                        value={settings.nome_aplicacao}
-                        maxLength={100}
-                        onChange={(event) =>
-                          update("nome_aplicacao", event.target.value)
-                        }
-                        required
-                      />
-                    </Col>
-                    <Col md={6}>
-                      <FormInput
-                        id="supportEmail"
-                        label="E-mail de suporte"
-                        type="email"
-                        value={settings.email_suporte ?? ""}
-                        maxLength={255}
-                        onChange={(event) =>
-                          update("email_suporte", event.target.value || null)
-                        }
-                      />
-                    </Col>
-                  </Row>
-                </Tab.Pane>
-                <Tab.Pane eventKey="smtp">
-                  <div className="global-settings-section-heading">
-                    <h2>Servidor de e-mail</h2>
-                    <p>
-                      Configure o servidor usado pela aplicação para enviar
-                      mensagens.
-                    </p>
-                  </div>
-                  <Row className="g-3">
-                    <Col md={8}>
-                      <FormInput
-                        id="smtpServer"
-                        label="Servidor SMTP"
-                        value={settings.smtp_servidor ?? ""}
-                        maxLength={255}
-                        onChange={(event) =>
-                          update("smtp_servidor", event.target.value || null)
-                        }
-                      />
-                    </Col>
-                    <Col md={4}>
-                      <FormInput
-                        id="smtpPort"
-                        label="Porta"
-                        type="number"
-                        value={settings.smtp_porta ?? ""}
-                        onChange={(event) =>
-                          update(
-                            "smtp_porta",
-                            event.target.value
-                              ? Number(event.target.value)
-                              : null,
-                          )
-                        }
-                      />
-                    </Col>
-                    <Col md={6}>
-                      <FormInput
-                        id="smtpUsername"
-                        label="Usuário"
-                        value={settings.smtp_usuario ?? ""}
-                        autoComplete="off"
-                        onChange={(event) =>
-                          update("smtp_usuario", event.target.value || null)
-                        }
-                      />
-                    </Col>
-                    <Col md={6}>
-                      <FormInput
-                        id="smtpPassword"
-                        label="Nova senha"
-                        type="password"
-                        value={smtpPassword}
-                        placeholder="Deixe em branco para manter a atual"
-                        autoComplete="new-password"
-                        onChange={(event) =>
-                          setSmtpPassword(event.target.value)
-                        }
-                      />
-                    </Col>
-                    <Col md={6}>
-                      <FormInput
-                        id="senderName"
-                        label="Nome do remetente"
-                        value={settings.smtp_remetente_nome ?? ""}
-                        maxLength={100}
-                        onChange={(event) =>
-                          update(
-                            "smtp_remetente_nome",
-                            event.target.value || null,
-                          )
-                        }
-                      />
-                    </Col>
-                    <Col md={6}>
-                      <FormInput
-                        id="senderEmail"
-                        label="E-mail do remetente"
-                        type="email"
-                        value={settings.smtp_remetente_email ?? ""}
-                        maxLength={255}
-                        onChange={(event) =>
-                          update(
-                            "smtp_remetente_email",
-                            event.target.value || null,
-                          )
-                        }
-                      />
-                    </Col>
-                  </Row>
-                </Tab.Pane>
-              </Tab.Content>
-            </Card.Body>
-            <div className="global-settings-actions">
-              <span>Alterações aplicadas globalmente.</span>
-              <Button
-                type="submit"
-                className="starter-button"
-                disabled={isSaving}
-              >
-                {isSaving ? "Salvando..." : "Salvar configurações"}
-              </Button>
-            </div>
-          </Form>
-        </Card>
-      </Tab.Container>
+        </Form>
+      </Card>
       <FeedbackState
         show={Boolean(formError)}
         variant="error"

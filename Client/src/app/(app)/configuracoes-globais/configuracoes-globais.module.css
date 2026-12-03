@@ -1,0 +1,23 @@
+.page {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.card {
+  min-height: 0;
+}
+
+.card > form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.page .card > form > .body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.actions {
+  flex: 0 0 auto;
+}

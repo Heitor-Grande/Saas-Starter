@@ -42,9 +42,16 @@ export class PagamentoPixService {
       metodo: string;
       status: string;
       geracao_inicial: string | null;
+      intervalo_atualizacao_pix_segundos: number;
     }>(
       `SELECT opcao_pagamento AS metodo, status_pagamento AS status,
-              (primeira_competencia_pix + 9)::text AS geracao_inicial
+              CASE WHEN primeira_competencia_pix IS NOT NULL THEN
+                GREATEST(datacriacao::date,
+                  public.vencimento_mensalidade_pix(primeira_competencia_pix, datacriacao::date) - 5
+                )::text
+              END AS geracao_inicial,
+              COALESCE((SELECT intervalo_atualizacao_pix_segundos
+                FROM configuracao_global WHERE id = 1), 5) AS intervalo_atualizacao_pix_segundos
        FROM organizacoes WHERE id = $1`,
       [organizacao],
     );
@@ -75,7 +82,7 @@ export class PagamentoPixService {
         [usuario, organizacao],
       );
       if (!rows[0]) throw new NotFoundException('Organização não encontrada.');
-      return garantirMensalidadeAtivacaoPix(client, organizacao);
+      return garantirMensalidadeAtivacaoPix(client, organizacao, usuario);
     });
     if (!mensalidade)
       throw new ConflictException(
@@ -388,7 +395,6 @@ export class PagamentoPixService {
         `UPDATE organizacoes o SET status_pagamento = CASE
             WHEN EXISTS (SELECT 1 FROM mensalidades_pix m WHERE m.organizacaoid = o.id
               AND m.quitado_em IS NULL AND m.vencimento < (now() AT TIME ZONE 'America/Sao_Paulo')::date) THEN 'ATRASADO'
-            WHEN EXISTS (SELECT 1 FROM mensalidades_pix m WHERE m.organizacaoid = o.id AND m.quitado_em IS NULL) THEN 'PENDENTE'
             ELSE 'PAGO' END WHERE o.id = $1`,
         [tentativa.organizacaoid],
       );
