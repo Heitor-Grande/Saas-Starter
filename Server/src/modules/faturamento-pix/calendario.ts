@@ -13,25 +13,10 @@ export function dataCivilSaoPaulo(data: Date): string {
     .join('-');
 }
 
-/** Calcula a primeira competência e suas datas civis para um cadastro ou para a implantação. */
-export function calendarioMensalidade(
-  data: Date,
-  origem: 'cadastro' | 'implantacao',
-): {
-  competencia: string;
-  geracao: string;
-  vencimento: string;
-  bloqueio: string;
-} {
+/** Retorna a primeira competência Pix (AAAA-MM) conforme a data civil do cadastro. */
+export function primeiraCompetenciaPix(data: Date): string {
   const [ano, mes, dia] = dataCivilSaoPaulo(data).split('-').map(Number);
-  const proximoMes = dia >= (origem === 'cadastro' ? 21 : 22);
+  const proximoMes = dia >= 21;
   const referencia = new Date(Date.UTC(ano, mes - 1 + Number(proximoMes), 1));
-  const competencia = referencia.toISOString().slice(0, 7);
-  const diaGeracao = proximoMes ? 10 : Math.max(10, dia);
-  return {
-    competencia,
-    geracao: `${competencia}-${diaGeracao}`,
-    vencimento: `${competencia}-21`,
-    bloqueio: `${competencia}-22`,
-  };
+  return referencia.toISOString().slice(0, 7);
 }

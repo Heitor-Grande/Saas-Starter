@@ -15,17 +15,17 @@ export class LogService {
         log.organizacaoid,
         organizacoes.nome AS organizacaonome,
         log.feitoporusuarioid,
-        usuarios.nome AS usuarionome,
-        usuarios.email AS usuarioemail,
-        perfis.nome AS perfil,
+        COALESCE(usuarios.nome, 'Mercado Pago') AS usuarionome,
+        COALESCE(usuarios.email, '') AS usuarioemail,
+        COALESCE(perfis.nome, 'Integração') AS perfil,
         log.feitoem,
         log.acao,
         log.antes,
         log.depois
       FROM log
       INNER JOIN organizacoes ON organizacoes.id = log.organizacaoid
-      INNER JOIN usuarios ON usuarios.id = log.feitoporusuarioid
-      INNER JOIN perfis ON perfis.id = usuarios.perfilid
+      LEFT JOIN usuarios ON usuarios.id = log.feitoporusuarioid
+      LEFT JOIN perfis ON perfis.id = usuarios.perfilid
       ORDER BY log.feitoem DESC, log.id DESC`,
     );
 

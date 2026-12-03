@@ -99,6 +99,7 @@ export class AppModule implements NestModule {
           path: 'cadastro-inicial/confirmar-email',
           method: RequestMethod.POST,
         },
+        { path: 'webhooks/mercado-pago', method: RequestMethod.POST },
         { path: 'login', method: RequestMethod.POST },
         { path: 'planos-publicos', method: RequestMethod.GET },
         { path: 'recuperacao-senha/(.*)', method: RequestMethod.POST },

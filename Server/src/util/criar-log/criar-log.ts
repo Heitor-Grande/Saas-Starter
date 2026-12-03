@@ -9,7 +9,7 @@ export type AcaoLog = 'post' | 'delete' | 'put' | 'patch';
 
 export interface CriarLogParams {
   organizacaoid: number;
-  feitoporusuarioid: number;
+  feitoporusuarioid: number | null;
   feitoem: Date;
   acao: AcaoLog;
   antes?: unknown;
@@ -34,7 +34,10 @@ export async function criarLog(
     );
   }
 
-  if (!Number.isInteger(feitoporusuarioid) || feitoporusuarioid <= 0) {
+  if (
+    feitoporusuarioid !== null &&
+    (!Number.isInteger(feitoporusuarioid) || feitoporusuarioid <= 0)
+  ) {
     throw new BadRequestException('O usuario informado para o log e invalido.');
   }
 

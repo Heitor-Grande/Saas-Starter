@@ -9,7 +9,7 @@ import { SectionHeader } from "@/components/ui/SectionHeader";
 import { apiRequest } from "@/util/apiRequest";
 import { getTokenCookie } from "@/util/getTokenCookie";
 
-type SettingsTab = "general" | "smtp" | "payments";
+type SettingsTab = "general" | "smtp";
 interface Settings {
   nome_aplicacao: string;
   email_suporte: string | null;
@@ -18,9 +18,6 @@ interface Settings {
   smtp_usuario: string | null;
   smtp_remetente_nome: string | null;
   smtp_remetente_email: string | null;
-  polling_pagamento_frontend_minutos: number | null;
-  polling_pagamento_backend_minutos: number | null;
-  polling_reembolso_backend_minutos: number | null;
 }
 interface ApiResponse<T> {
   message?: string;
@@ -29,14 +26,7 @@ interface ApiResponse<T> {
 const tabLabels: Record<SettingsTab, string> = {
   general: "Geral",
   smtp: "SMTP",
-  payments: "Pagamentos",
 };
-
-const intervalos = [
-  { campo: "polling_pagamento_frontend_minutos", titulo: "Atualização da tela", descricao: "Intervalo entre consultas da tela Pagamentos ao backend." },
-  { campo: "polling_pagamento_backend_minutos", titulo: "Confirmação de pagamentos", descricao: "Intervalo entre consultas do backend ao Mercado Pago para cada Pix em aberto." },
-  { campo: "polling_reembolso_backend_minutos", titulo: "Sincronização de reembolsos", descricao: "Intervalo entre consultas do backend ao Mercado Pago para cada Pix confirmado." },
-] as const;
 
 export default function GlobalSettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
@@ -100,14 +90,6 @@ export default function GlobalSettingsPage() {
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!settings) return;
-    if (intervalos.some(({ campo }) => {
-      const valor = settings[campo];
-      return valor === null || !Number.isInteger(valor) || valor < 1 || valor > 1440;
-    })) {
-      setActiveTab("payments");
-      setFormError("Informe os três intervalos em minutos inteiros, de 1 a 1440.");
-      return;
-    }
     setIsSaving(true);
     setFormError("");
     try {
@@ -228,32 +210,6 @@ export default function GlobalSettingsPage() {
                         }
                       />
                     </Col>
-                  </Row>
-                </Tab.Pane>
-                <Tab.Pane eventKey="payments">
-                  <div className="global-settings-section-heading">
-                    <h2>Intervalos de consulta</h2>
-                    <p>Informe os intervalos em minutos. Para 12 horas, use 720.</p>
-                  </div>
-                  <Row className="g-3">
-                    {intervalos.map(({ campo, titulo, descricao }) => (
-                      <Col md={6} lg={4} key={campo}>
-                        <FormInput
-                          id={campo}
-                          label={`${titulo} (minutos)`}
-                          type="number"
-                          min={1}
-                          max={1440}
-                          step={1}
-                          required
-                          value={settings[campo] ?? ""}
-                          helperText={descricao}
-                          onChange={(event) =>
-                            update(campo, event.target.value === "" ? null : Number(event.target.value))
-                          }
-                        />
-                      </Col>
-                    ))}
                   </Row>
                 </Tab.Pane>
                 <Tab.Pane eventKey="smtp">

@@ -63,9 +63,15 @@ Configure `MERCADO_PAGO_ACCESS_TOKEN` no ambiente do backend. `MERCADO_PAGO_BASE
 
 A migration `13-sincronizacao-reembolsos-pix.sql` habilita o registro dos reembolsos feitos no Mercado Pago. A atualização afeta apenas o histórico de pagamentos. A quitação e o acesso à organização são preservados.
 
-Após a migration `14-intervalos-polling-pix.sql`, use **Configurações Globais → Pagamentos** para definir em minutos os intervalos de atualização da tela, confirmação de Pix e sincronização de reembolsos. Os padrões são de um minuto. Use 720 minutos para 12 horas. O backend reavalia a configuração sem reiniciar, e a tela recebe o valor atualizado na próxima consulta.
+Aplique a migration aprovada `18-webhook-pix.sql` depois das migrations de faturamento e da configuração global. Ela remove os campos usados pelas rotinas periódicas de pagamento e reembolso.
 
-`GET /pagamentos` lista as mensalidades da organização autenticada. `POST /pagamentos/:id/pix` solicita uma Order e devolve os dados atualizados do Pix quando disponíveis. `POST /pagamentos/ativacao/pix` prepara a primeira mensalidade para uma organização Pix pendente que ainda não a recebeu. O backend consulta as tentativas ativas e registra a quitação após confirmação oficial, inclusive se a tela estiver fechada.
+### Webhook do Mercado Pago
+
+No painel da integração, habilite o evento **Order (Mercado Pago)** e cadastre a URL pública HTTPS terminada em `/webhooks/mercado-pago`. Configure a assinatura secreta do ambiente correspondente em `MERCADO_PAGO_WEBHOOK_KEY`. Em desenvolvimento, um túnel HTTPS pode encaminhar o webhook para o backend HTTP local. Use o ambiente de teste do painel para simular uma notificação com o ID de uma Order de teste.
+
+O webhook valida a assinatura, consulta a Order pela API e aplica seu estado em uma transação. Uma falha no processamento devolve HTTP 503 para permitir o reenvio pelo Mercado Pago. Reembolsos alteram o histórico e preservam a quitação. Para recuperar notificações de Orders já conhecidas durante a transição, use o reenvio na aba Webhooks da integração, quando disponível.
+
+`GET /pagamentos` lista o estado persistido das mensalidades da organização autenticada. `POST /pagamentos/:id/pix` solicita a emissão do Pix. `POST /pagamentos/ativacao/pix` prepara a primeira mensalidade para uma organização Pix pendente que ainda não a recebeu. Na tela, **Atualizar pagamentos** recarrega o estado salvo pelo backend.
 
 ## Objetivo final
 

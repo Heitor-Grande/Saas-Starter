@@ -26,7 +26,6 @@ type Pagamentos = {
   metodo: string;
   status: string;
   geracao_inicial: string | null;
-  intervalo: number;
   mensalidades: Mensalidade[];
 };
 
@@ -88,8 +87,6 @@ export default function PagamentosPage() {
     if (ocupado) return;
     const controle = new AbortController();
     consulta.current = controle;
-    let timer: number | undefined;
-    let intervalo: number | undefined;
 
     async function atualizar() {
       try {
@@ -104,8 +101,6 @@ export default function PagamentosPage() {
         setPagamentos(dados);
         setAgora(Date.now());
         setErro("");
-        intervalo = dados.metodo === "PIX" && dados.mensalidades.some((item) => !item.quitado_em)
-          ? Math.max(60, dados.intervalo) : undefined;
       } catch (falha) {
         if (!controle.signal.aborted) {
           setErro(falha instanceof Error ? falha.message : "Falha ao consultar os pagamentos.");
@@ -113,7 +108,6 @@ export default function PagamentosPage() {
       } finally {
         if (!controle.signal.aborted) {
           setCarregando(false);
-          if (intervalo) timer = window.setTimeout(atualizar, intervalo * 1000);
         }
       }
     }
@@ -121,7 +115,6 @@ export default function PagamentosPage() {
     void atualizar();
     return () => {
       controle.abort();
-      window.clearTimeout(timer);
     };
   }, [ocupado, recarregar]);
 
@@ -192,7 +185,6 @@ export default function PagamentosPage() {
         {abertas.map((item) => {
           const restante = item.expira_em ? Math.max(0, Math.ceil((Date.parse(item.expira_em) - agora) / 1000)) : 0;
           const pixAtivo = !item.quitado_em && restante > 0 && !!item.qr_code;
-          const verificando = item.tentativa_status === "CRIANDO" || item.tentativa_status === "PENDENTE";
           return (
             <Card key={item.id} className="app-card">
               <Card.Body>
@@ -223,9 +215,6 @@ export default function PagamentosPage() {
                     </div>
                   </div>
                 ) : pagamentos?.metodo === "PIX" ? (
-                  verificando ? <p role="status" className="mb-0">
-                    {item.tentativa_status === "CRIANDO" ? "Preparando seu Pix…" : "Aguardando atualização do Mercado Pago."}
-                  </p> :
                     <Button className="starter-button" disabled={!!ocupado} onClick={() => void solicitar(item.id)}>
                       {ocupado === item.id ? "Gerando Pix…" : item.tentativa_status ? "Gerar novo Pix" : "Gerar Pix"}
                     </Button>
@@ -240,7 +229,7 @@ export default function PagamentosPage() {
               <DataTable header={<div className="card-heading d-flex flex-wrap gap-2 w-100">
                 <h2>Histórico de mensalidades</h2>
                 <Button size="sm" variant="outline-secondary" disabled={!!ocupado}
-                  onClick={() => setRecarregar((valor) => valor + 1)}>Atualizar histórico</Button>
+                  onClick={() => setRecarregar((valor) => valor + 1)}>Atualizar pagamentos</Button>
               </div>}
                 columns={colunas} data={mensalidades} getRowKey={(item) => item.id}
                 page={pagina} onPageChange={setPagina} emptyMessage="Nenhuma mensalidade no histórico." />

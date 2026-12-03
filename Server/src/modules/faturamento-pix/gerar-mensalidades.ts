@@ -30,7 +30,6 @@ export async function garantirMensalidadeAtivacaoPix(
 export async function gerarMensalidadesPix(
   client: PoolClient,
   hoje: string,
-  organizacaoId: number | null = null,
 ): Promise<number> {
   const resultado = await client.query(
     `INSERT INTO mensalidades_pix (id, organizacaoid, competencia, vencimento, valor)
@@ -44,7 +43,6 @@ export async function gerarMensalidadesPix(
        interval '1 month'
      ) AS mes(competencia)
      WHERE o.opcao_pagamento = 'PIX'
-       AND ($2::integer IS NULL OR o.id = $2)
        AND mes.competencia::date + 9 <= $1::date
        AND p.valor > 0
        AND NOT EXISTS (
@@ -52,7 +50,7 @@ export async function gerarMensalidadesPix(
          WHERE m.organizacaoid = o.id AND m.competencia = mes.competencia::date
        )
      ON CONFLICT (organizacaoid, competencia) DO NOTHING`,
-    [hoje, organizacaoId],
+    [hoje],
   );
   return resultado.rowCount ?? 0;
 }

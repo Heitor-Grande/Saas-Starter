@@ -12,10 +12,6 @@ import type {
   UpdateConfiguracaoGlobalDto,
 } from './dto/configuracao-global.dto';
 
-const colunasIntervalos = `polling_pagamento_frontend / 60 AS polling_pagamento_frontend_minutos,
-  polling_pagamento_backend / 60 AS polling_pagamento_backend_minutos,
-  polling_reembolso_backend / 60 AS polling_reembolso_backend_minutos`;
-
 @Injectable()
 export class ConfiguracaoGlobalService {
   /** Carrega a única configuração global, identificada sempre pelo id 1. */
@@ -23,7 +19,7 @@ export class ConfiguracaoGlobalService {
     const result = await postgresPool.query<ConfiguracaoGlobalDto>(
       `SELECT id, nome_aplicacao, email_suporte, smtp_servidor, smtp_porta,
         smtp_usuario, smtp_senha, smtp_remetente_nome, smtp_remetente_email,
-        criado_em, atualizado_em, atualizadoporusuarioid, ${colunasIntervalos}
+        criado_em, atualizado_em, atualizadoporusuarioid
       FROM configuracao_global WHERE id = 1`,
     );
     if (!result.rows[0])
@@ -47,7 +43,7 @@ export class ConfiguracaoGlobalService {
       const anteriorResult = await client.query<ConfiguracaoGlobalDto>(
         `SELECT id, nome_aplicacao, email_suporte, smtp_servidor, smtp_porta,
           smtp_usuario, smtp_remetente_nome, smtp_remetente_email, criado_em,
-          atualizado_em, atualizadoporusuarioid, ${colunasIntervalos}
+          atualizado_em, atualizadoporusuarioid
         FROM configuracao_global WHERE id = 1 FOR UPDATE`,
       );
       const anterior = anteriorResult.rows[0];
@@ -58,14 +54,11 @@ export class ConfiguracaoGlobalService {
           smtp_servidor = $3, smtp_porta = $4,
           smtp_usuario = $5, smtp_senha = COALESCE(NULLIF($6, ''), smtp_senha),
           smtp_remetente_nome = $7, smtp_remetente_email = $8,
-          atualizado_em = CURRENT_TIMESTAMP, atualizadoporusuarioid = $9,
-          polling_pagamento_frontend = COALESCE($10::integer * 60, polling_pagamento_frontend),
-          polling_pagamento_backend = COALESCE($11::integer * 60, polling_pagamento_backend),
-          polling_reembolso_backend = COALESCE($12::integer * 60, polling_reembolso_backend)
+          atualizado_em = CURRENT_TIMESTAMP, atualizadoporusuarioid = $9
         WHERE id = 1
         RETURNING id, nome_aplicacao, email_suporte, smtp_servidor, smtp_porta,
           smtp_usuario, smtp_remetente_nome, smtp_remetente_email, criado_em,
-          atualizado_em, atualizadoporusuarioid, ${colunasIntervalos}`,
+          atualizado_em, atualizadoporusuarioid`,
         [
           dados.nome_aplicacao,
           dados.email_suporte,
@@ -76,9 +69,6 @@ export class ConfiguracaoGlobalService {
           dados.smtp_remetente_nome,
           dados.smtp_remetente_email,
           usuarioId,
-          dados.polling_pagamento_frontend_minutos,
-          dados.polling_pagamento_backend_minutos,
-          dados.polling_reembolso_backend_minutos,
         ],
       );
       const configuracao = result.rows[0];
@@ -110,15 +100,6 @@ export class ConfiguracaoGlobalService {
       smtp_senha: dto.smtp_senha || null,
       smtp_remetente_nome: dto.smtp_remetente_nome?.trim() || null,
       smtp_remetente_email: dto.smtp_remetente_email?.trim() || null,
-      polling_pagamento_frontend_minutos: this.validarIntervalo(
-        dto.polling_pagamento_frontend_minutos,
-      ),
-      polling_pagamento_backend_minutos: this.validarIntervalo(
-        dto.polling_pagamento_backend_minutos,
-      ),
-      polling_reembolso_backend_minutos: this.validarIntervalo(
-        dto.polling_reembolso_backend_minutos,
-      ),
     };
     if (!dados.nome_aplicacao || dados.nome_aplicacao.length > 100)
       throw new BadRequestException(
@@ -145,21 +126,5 @@ export class ConfiguracaoGlobalService {
     )
       throw new BadRequestException('O e-mail do remetente é inválido.');
     return dados;
-  }
-
-  /** Aceita minutos inteiros entre 1 e 1440 e preserva valores omitidos. */
-  private validarIntervalo(valor?: number | null): number | null {
-    if (valor === undefined) return null;
-    if (
-      typeof valor !== 'number' ||
-      !Number.isInteger(valor) ||
-      valor < 1 ||
-      valor > 1440
-    ) {
-      throw new BadRequestException(
-        'Informe intervalos inteiros de 1 a 1440 minutos.',
-      );
-    }
-    return valor;
   }
 }

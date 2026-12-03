@@ -13,7 +13,7 @@ import { executarEmTransacao } from '../../util/executar-em-transacao/executar-e
 import { signJwtPayload, verifyJwtPayload } from '../../util/jwt/jwt';
 import { descriptografar } from '../../util/nodeCrypto/nodeCrypto';
 import { validarForcaSenha } from '../../util/validar-forca-senha/validar-forca-senha';
-import { calendarioMensalidade } from '../faturamento-pix/calendario';
+import { primeiraCompetenciaPix } from '../faturamento-pix/calendario';
 import { garantirMensalidadeAtivacaoPix } from '../faturamento-pix/gerar-mensalidades';
 import type {
   CadastroInicialDto,
@@ -116,7 +116,7 @@ export class CadastroInicialService {
     try {
       return await executarEmTransacao(async (client) => {
         const agora = new Date();
-        const primeira = calendarioMensalidade(agora, 'cadastro');
+        const primeiraCompetencia = primeiraCompetenciaPix(agora);
         const organizacaoResult =
           await client.query<CadastroInicialOrganizacaoDto>(
             `INSERT INTO organizacoes (
@@ -170,7 +170,7 @@ export class CadastroInicialService {
               organizacao.bairro,
               organizacao.cidade,
               organizacao.estado,
-              `${primeira.competencia}-01`,
+              `${primeiraCompetencia}-01`,
             ],
           );
         const organizacaoCriada = organizacaoResult.rows[0];

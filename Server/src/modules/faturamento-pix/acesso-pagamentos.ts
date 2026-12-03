@@ -1,6 +1,8 @@
 /** Indica quando a organização deve permanecer na área de pagamentos. */
 export function exigeRegularizacaoPix(status: string): boolean {
-  return status === 'PENDENTE' || status === 'ATRASADO' || status === 'ATRASADA';
+  return (
+    status === 'PENDENTE' || status === 'ATRASADO' || status === 'ATRASADA'
+  );
 }
 
 export const ADMIN_PAGAMENTOS = 'AdminPagamentos';

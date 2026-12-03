@@ -33,6 +33,10 @@ jobs:
       CRYPTO_SEPARADOR: ';'
       NODE_CRYPTO_KEY: 'zxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
       SMTP_PASSWORD: smtp-exclusivo-para-testes
+      MERCADO_PAGO_PUBLIC_KEY: public-key-exclusiva-para-testes
+      MERCADO_PAGO_ACCESS_TOKEN: access-token-exclusivo-para-testes
+      MERCADO_PAGO_WEBHOOK_KEY: webhook-key-exclusiva-para-testes
+      MERCADO_PAGO_EXPIRATION_TIME: PT30M
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

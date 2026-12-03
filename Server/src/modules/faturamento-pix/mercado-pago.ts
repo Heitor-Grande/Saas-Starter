@@ -20,6 +20,16 @@ export type OrderPix = {
   transactions?: { payments?: PagamentoOrder[] };
 };
 
+export class ErroOrdersPix extends Error {
+  /** Guarda apenas o status HTTP e os códigos de erro retornados pela Orders API. */
+  constructor(
+    readonly status: number,
+    readonly codigos: string[],
+  ) {
+    super('Falha na Orders API.');
+  }
+}
+
 /** Mapeia somente os estados oficiais de reembolso da Order. */
 export function statusReembolsoPix(
   order: OrderPix,
@@ -32,12 +42,6 @@ export function statusReembolsoPix(
   )
     return 'PARCIAL';
   return null;
-}
-
-export class MercadoPagoRateLimit extends Error {
-  constructor(readonly esperaSegundos: number) {
-    super('Limite de requisições do Mercado Pago atingido.');
-  }
 }
 
 /** Executa uma operação na Orders API com timeout e sem expor credenciais. */
@@ -66,18 +70,24 @@ export async function consultarOrdersPix(
     body: dados ? JSON.stringify(dados) : undefined,
     signal: AbortSignal.timeout(8_000),
   });
-  if (resposta.status === 429) {
-    const retryAfter = resposta.headers.get('retry-after');
-    const segundos =
-      retryAfter && /^\d+$/.test(retryAfter)
-        ? Number(retryAfter)
-        : (Date.parse(retryAfter ?? '') - Date.now()) / 1_000;
-    throw new MercadoPagoRateLimit(
-      Number.isFinite(segundos) ? Math.max(15, Math.ceil(segundos)) : 60,
-    );
+  if (!resposta.ok) {
+    const corpo: unknown = await resposta.json().catch(() => null);
+    const erros =
+      corpo &&
+      typeof corpo === 'object' &&
+      'errors' in corpo &&
+      Array.isArray(corpo.errors)
+        ? (corpo.errors as unknown[])
+        : [];
+    const codigos = erros.slice(0, 5).flatMap((erro) => {
+      if (!erro || typeof erro !== 'object' || !('code' in erro)) return [];
+      const codigo = erro.code;
+      return typeof codigo === 'string' && /^[a-z0-9_]{1,60}$/.test(codigo)
+        ? [codigo]
+        : [];
+    });
+    throw new ErroOrdersPix(resposta.status, codigos);
   }
-  if (!resposta.ok)
-    throw new Error(`Falha na Orders API (HTTP ${resposta.status}).`);
   const order = (await resposta.json()) as OrderPix;
   if (
     !order ||
@@ -118,7 +128,8 @@ export function validarOrderPix(
   const status = confirmada
     ? 'CONFIRMADA'
     : order.status === 'expired' ||
-        (order.status === 'canceled' && order.status_detail === 'expired')
+        ((order.status === 'canceled' || order.status === 'failed') &&
+          order.status_detail === 'expired')
       ? 'EXPIRADA'
       : order.status === 'canceled'
         ? 'CANCELADA'

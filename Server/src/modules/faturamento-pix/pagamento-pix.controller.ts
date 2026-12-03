@@ -34,8 +34,15 @@ export class PagamentoPixController {
   @Post('ativacao/pix')
   async solicitarAtivacao(@Req() request: JwtAuthenticatedRequest) {
     const { organizacaoid, usuarioid } = request.jwtPayload;
-    const dados = await this.pagamentos.solicitarAtivacao(organizacaoid, usuarioid);
-    return createApiResponse('Solicitação Pix registrada.', HttpStatus.CREATED, dados);
+    const dados = await this.pagamentos.solicitarAtivacao(
+      organizacaoid,
+      usuarioid,
+    );
+    return createApiResponse(
+      'Solicitação Pix registrada.',
+      HttpStatus.CREATED,
+      dados,
+    );
   }
 
   /** Solicita uma tentativa Pix vinculada à mensalidade e à organização autenticada. */

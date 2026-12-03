@@ -1,15 +1,20 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
 import { postgresPool } from '../../shared/infrastructure/database/postgres/postgres';
+import { criarLog } from '../../util/criar-log/criar-log';
 import { executarEmTransacao } from '../../util/executar-em-transacao/executar-em-transacao';
 import { garantirMensalidadeAtivacaoPix } from './gerar-mensalidades';
 import {
   consultarOrdersPix,
-  MercadoPagoRateLimit,
+  ErroOrdersPix,
+  type OrderPix,
   statusReembolsoPix,
   validarOrderPix,
 } from './mercado-pago';
@@ -23,29 +28,23 @@ type Tentativa = {
   email_pagador: string | null;
   valor: string;
   expira_em: Date | null;
+  status: string;
+  status_reembolso: string | null;
 };
-
-const pagamentoElegivel = `proxima_consulta_em <= now()
-  AND (ultima_consulta_pagamento_em IS NULL OR ultima_consulta_pagamento_em
-    + make_interval(secs => COALESCE((SELECT polling_pagamento_backend FROM configuracao_global WHERE id = 1), 60)) <= now())`;
-
-const reembolsoElegivel = `proxima_consulta_reembolso_em <= now()
-  AND (ultima_consulta_reembolso_em IS NULL OR ultima_consulta_reembolso_em
-    + make_interval(secs => COALESCE((SELECT polling_reembolso_backend FROM configuracao_global WHERE id = 1), 60)) <= now())`;
 
 @Injectable()
 export class PagamentoPixService {
+  private readonly logger = new Logger(PagamentoPixService.name);
+
   /** Lista as mensalidades e a tentativa mais recente da organização autenticada. */
   async listar(organizacao: number) {
     const { rows: organizacoes } = await postgresPool.query<{
       metodo: string;
       status: string;
       geracao_inicial: string | null;
-      intervalo: number;
     }>(
       `SELECT opcao_pagamento AS metodo, status_pagamento AS status,
-              (primeira_competencia_pix + 9)::text AS geracao_inicial,
-              COALESCE((SELECT polling_pagamento_frontend FROM configuracao_global WHERE id = 1), 60) AS intervalo
+              (primeira_competencia_pix + 9)::text AS geracao_inicial
        FROM organizacoes WHERE id = $1`,
       [organizacao],
     );
@@ -87,7 +86,29 @@ export class PagamentoPixService {
 
   /** Reserva uma tentativa persistente e solicita a Order com o valor da mensalidade. */
   async solicitar(mensalidade: string, organizacao: number, usuario: number) {
-    const tentativa = await executarEmTransacao(async (client) => {
+    let tentativa = await this.reservarTentativa(
+      mensalidade,
+      organizacao,
+      usuario,
+    );
+    if (await this.processar(tentativa, usuario)) {
+      tentativa = await this.reservarTentativa(
+        mensalidade,
+        organizacao,
+        usuario,
+      );
+      await this.processar(tentativa, usuario);
+    }
+    return this.listar(organizacao);
+  }
+
+  /** Reutiliza a tentativa ativa ou reserva uma nova para uma mensalidade em aberto. */
+  private async reservarTentativa(
+    mensalidade: string,
+    organizacao: number,
+    usuario: number,
+  ) {
+    return executarEmTransacao(async (client) => {
       const { rows } = await client.query<{
         valor: string;
         quitado_em: Date | null;
@@ -123,195 +144,285 @@ export class PagamentoPixService {
       );
       return id;
     });
-    await this.processar(tentativa);
-    return this.listar(organizacao);
   }
 
-  /** Processa um lote limitado de tentativas elegíveis sem exigir sessão de usuário. */
-  async verificarPendencias(): Promise<void> {
-    const { rows } = await postgresPool.query<{ id: string }>(
-      `SELECT id FROM tentativas_mensalidade_pix
-       WHERE status IN ('CRIANDO', 'PENDENTE') AND ${pagamentoElegivel}
-       ORDER BY proxima_consulta_em LIMIT 10`,
-    );
-    for (const { id } of rows) {
-      if (await this.processar(id)) break;
-    }
+  /** Atualiza a tentativa correspondente à Order autenticada pelo webhook. */
+  async receberNotificacao(orderId: string): Promise<void> {
+    await executarEmTransacao(async (client) => {
+      const { rows } = await client.query<Tentativa>(
+        `SELECT t.*, m.organizacaoid FROM tentativas_mensalidade_pix t
+         JOIN mensalidades_pix m ON m.id = t.mensalidadeid
+         WHERE t.order_id = $1 FOR UPDATE OF t`,
+        [orderId],
+      );
+      const tentativa = rows[0];
+      const order = await consultarOrdersPix(
+        `/${encodeURIComponent(orderId)}`,
+        'GET',
+      );
+      if (order.id !== orderId)
+        throw new Error('Identificador da Order divergente.');
+      if (tentativa) {
+        await this.aplicarOrder(client, tentativa, order, null);
+        return;
+      }
+
+      const { rows: locais } = await client.query(
+        `SELECT id FROM tentativas_mensalidade_pix
+         WHERE order_id = $1 OR (mensalidadeid = $2 AND status = 'CRIANDO')`,
+        [orderId, uuidDaReferencia(order.external_reference)],
+      );
+      if (locais.length)
+        throw new Error('Vínculo da Order ainda em processamento.');
+    });
   }
 
-  /** Consulta pagamentos confirmados em lotes e atualiza somente a informação de reembolso. */
-  async sincronizarReembolsos(): Promise<void> {
-    const { rows } = await postgresPool.query<{ id: string }>(
-      `SELECT id FROM tentativas_mensalidade_pix
-       WHERE status = 'CONFIRMADA' AND order_id IS NOT NULL
-         AND status_reembolso IS DISTINCT FROM 'REEMBOLSADO'
-         AND ${reembolsoElegivel}
-       ORDER BY proxima_consulta_reembolso_em, id LIMIT 20`,
-    );
-
-    for (const { id } of rows) {
-      const limitado = await executarEmTransacao(async (client) => {
-        const { rows: tentativas } = await client.query<{
-          order_id: string;
-          mensalidadeid: string;
-          valor: string;
-        }>(
-          `SELECT order_id, mensalidadeid, valor FROM tentativas_mensalidade_pix
-           WHERE id = $1 AND status = 'CONFIRMADA' AND order_id IS NOT NULL
-             AND status_reembolso IS DISTINCT FROM 'REEMBOLSADO'
-             AND ${reembolsoElegivel} FOR UPDATE SKIP LOCKED`,
-          [id],
-        );
-        const tentativa = tentativas[0];
-        if (!tentativa) return false;
-
-        let status: ReturnType<typeof statusReembolsoPix> = null;
-        let espera = 0;
-        let atingiuLimite = false;
-        try {
-          const order = await consultarOrdersPix(
-            `/${encodeURIComponent(tentativa.order_id)}`,
-            'GET',
-          );
-          if (
-            order.id !== tentativa.order_id ||
-            order.external_reference !== tentativa.mensalidadeid ||
-            order.total_amount !== tentativa.valor
-          ) {
-            throw new Error('A Order diverge da tentativa Pix registrada.');
-          }
-          status = statusReembolsoPix(order);
-        } catch (erro) {
-          if (erro instanceof MercadoPagoRateLimit) {
-            atingiuLimite = true;
-            espera = Math.min(86_400, erro.esperaSegundos);
-          }
-        }
-        await client.query(
-          `UPDATE tentativas_mensalidade_pix
-           SET status_reembolso = COALESCE($2, status_reembolso),
-               ultima_consulta_reembolso_em = clock_timestamp(),
-               proxima_consulta_reembolso_em = clock_timestamp() + make_interval(secs => $3)
-           WHERE id = $1`,
-          [id, status, espera],
-        );
-        return atingiuLimite;
-      });
-      if (limitado) break;
-    }
-  }
-
-  /** Serializa operações da tentativa, valida a Order e confirma a quitação atomicamente. */
-  private async processar(id: string): Promise<boolean> {
-    return executarEmTransacao(async (client) => {
+  /** Processa a emissão e informa se uma tentativa anterior vencida foi encerrada. */
+  private async processar(id: string, usuario: number): Promise<boolean> {
+    const resultado = await executarEmTransacao(async (client) => {
       const { rows } = await client.query<Tentativa>(
         `SELECT t.*, m.organizacaoid FROM tentativas_mensalidade_pix t
          JOIN mensalidades_pix m ON m.id = t.mensalidadeid
          WHERE t.id = $1 AND t.status IN ('CRIANDO', 'PENDENTE')
-           AND ${pagamentoElegivel} FOR UPDATE OF t SKIP LOCKED`,
+         FOR UPDATE OF t`,
         [id],
       );
       const t = rows[0];
-      if (!t) return false;
-      let resultado: ReturnType<typeof validarOrderPix>;
-      let orderId: string;
-      let expiraEm: Date;
-      try {
-        const rota = t.order_id ? `/${encodeURIComponent(t.order_id)}` : '';
-        const order = t.order_id
-          ? await consultarOrdersPix(rota, 'GET')
-          : await consultarOrdersPix('', 'POST', t.chave_idempotencia, {
-              type: 'online',
-              processing_mode: 'automatic',
-              external_reference: t.mensalidadeid,
-              total_amount: t.valor,
-              payer: { email: t.email_pagador },
-              transactions: {
-                payments: [
-                  {
-                    amount: t.valor,
-                    expiration_time: 'PT30M',
-                    payment_method: { id: 'pix', type: 'bank_transfer' },
-                  },
-                ],
+      if (
+        !t ||
+        (t.order_id && t.expira_em && t.expira_em.getTime() > Date.now())
+      )
+        return false;
+      let order = t.order_id
+        ? await consultarOrdersPix(`/${encodeURIComponent(t.order_id)}`, 'GET')
+        : await consultarOrdersPix('', 'POST', t.chave_idempotencia, {
+            type: 'online',
+            processing_mode: 'automatic',
+            external_reference: t.mensalidadeid,
+            total_amount: t.valor,
+            payer: { email: t.email_pagador },
+            transactions: {
+              payments: [
+                {
+                  amount: t.valor,
+                  expiration_time: obterValidadePix().duracao,
+                  payment_method: { id: 'pix', type: 'bank_transfer' },
+                },
+              ],
+            },
+          }).catch(async (erro: unknown) => {
+            if (
+              !(erro instanceof ErroOrdersPix) ||
+              erro.status !== 400 ||
+              !erro.codigos.includes('property_value')
+            ) {
+              throw erro;
+            }
+            await client.query(
+              `UPDATE tentativas_mensalidade_pix
+               SET status = 'REJEITADA', email_pagador = NULL WHERE id = $1`,
+              [t.id],
+            );
+            await criarLog(
+              {
+                organizacaoid: t.organizacaoid,
+                feitoporusuarioid: usuario,
+                feitoem: new Date(),
+                acao: 'put',
+                antes: { status: t.status },
+                depois: { tentativa_id: t.id, status: 'REJEITADA' },
               },
-            });
-        orderId = order.id;
-        const criadaEm = Date.parse(order.created_date ?? '');
-        expiraEm = new Date(
-          (Number.isFinite(criadaEm) ? criadaEm : Date.now()) + 30 * 60_000,
+              client,
+            );
+            return null;
+          });
+      if (!order) return 'rejeitada';
+      if (
+        t.order_id &&
+        t.expira_em &&
+        t.expira_em.getTime() <= Date.now() &&
+        (order.status === 'created' || order.status === 'action_required')
+      ) {
+        validarOrderPix(order, t.mensalidadeid, t.valor, t.order_id);
+        order = await consultarOrdersPix(
+          `/${encodeURIComponent(t.order_id)}/cancel`,
+          'POST',
+          t.id,
         );
-        resultado = validarOrderPix(
-          order,
-          t.mensalidadeid,
-          t.valor,
-          t.order_id ?? undefined,
+      }
+      const status = await this.aplicarOrder(client, t, order, usuario);
+      return Boolean(
+        t.order_id &&
+        status &&
+        ['EXPIRADA', 'CANCELADA', 'REJEITADA'].includes(status),
+      );
+    }).catch((erro: unknown) => {
+      if (erro instanceof ErroOrdersPix) {
+        this.logger.warn(
+          `Emissão Pix recusada pela Orders API (HTTP ${erro.status}). Códigos: ${erro.codigos.join(', ') || 'indisponíveis'}.`,
         );
         if (
-          resultado.status === 'PENDENTE' &&
-          t.expira_em &&
-          t.expira_em.getTime() <= Date.now() &&
-          (order.status === 'created' || order.status === 'action_required')
+          erro.status === 409 &&
+          erro.codigos.includes('idempotency_key_already_used')
         ) {
-          const cancelada = await consultarOrdersPix(
-            `${rota}/cancel`,
-            'POST',
-            t.id,
-          );
-          resultado = validarOrderPix(
-            cancelada,
-            t.mensalidadeid,
-            t.valor,
-            orderId,
+          throw new ConflictException(
+            'Já houve uma solicitação de Pix para esta tentativa. A cobrança precisa ser conferida no Mercado Pago antes de uma nova emissão.',
           );
         }
-      } catch (erro) {
-        const limitado = erro instanceof MercadoPagoRateLimit;
-        const espera = limitado ? Math.min(86_400, erro.esperaSegundos) : 60;
-        await client.query(
-          `UPDATE tentativas_mensalidade_pix
-           SET ultima_consulta_pagamento_em = clock_timestamp(),
-               proxima_consulta_em = clock_timestamp() + make_interval(secs => $2) WHERE id = $1`,
-          [id, espera],
-        );
-        return limitado;
+      } else {
+        const codigo =
+          erro &&
+          typeof erro === 'object' &&
+          'code' in erro &&
+          typeof erro.code === 'string' &&
+          /^[A-Z0-9]{5}$/.test(erro.code)
+            ? ` SQLSTATE ${erro.code}.`
+            : '';
+        this.logger.error(`Falha no processamento da emissão Pix.${codigo}`);
       }
-      await client.query(
-        `UPDATE tentativas_mensalidade_pix SET order_id = $2, status = $3, email_pagador = NULL,
-           qr_code = COALESCE($4, qr_code), qr_code_base64 = COALESCE($5, qr_code_base64),
-           expira_em = COALESCE(expira_em, $6),
-           confirmado_em = CASE WHEN $3 = 'CONFIRMADA' THEN now() ELSE NULL END,
-           ultima_consulta_pagamento_em = clock_timestamp(),
-           proxima_consulta_em = clock_timestamp()
-         WHERE id = $1`,
-        [
-          id,
-          orderId,
-          resultado.status,
-          resultado.metodo?.qr_code ?? null,
-          resultado.metodo?.qr_code_base64 ?? null,
-          expiraEm,
-        ],
+      throw new ServiceUnavailableException(
+        'Não foi possível obter o Pix. Tente novamente em instantes.',
       );
-      if (resultado.status === 'CONFIRMADA') {
-        await client.query(
-          'SELECT id FROM organizacoes WHERE id = $1 FOR UPDATE',
-          [t.organizacaoid],
-        );
-        await client.query(
-          'UPDATE mensalidades_pix SET quitado_em = now() WHERE id = $1 AND quitado_em IS NULL',
-          [t.mensalidadeid],
-        );
-        await client.query(
-          `UPDATE organizacoes o SET status_pagamento = CASE
+    });
+    if (resultado === 'rejeitada')
+      throw new ServiceUnavailableException(
+        'O Mercado Pago rejeitou os dados da emissão. Tente gerar um novo Pix após a correção.',
+      );
+    return resultado;
+  }
+
+  /** Aplica o estado oficial e registra a quitação na mesma transação. */
+  private async aplicarOrder(
+    client: PoolClient,
+    tentativa: Tentativa,
+    order: OrderPix,
+    usuario: number | null,
+  ): Promise<string> {
+    const resultado = validarOrderPix(
+      order,
+      tentativa.mensalidadeid,
+      tentativa.valor,
+      tentativa.order_id ?? undefined,
+    );
+    const reembolso = statusReembolsoPix(order);
+    if (
+      reembolso &&
+      tentativa.status !== 'CONFIRMADA' &&
+      resultado.metodo?.id !== 'pix'
+    )
+      throw new Error('Reembolso sem pagamento Pix verificável.');
+    const status =
+      tentativa.status === 'CONFIRMADA' ||
+      (reembolso && resultado.metodo?.id === 'pix')
+        ? 'CONFIRMADA'
+        : resultado.status;
+    if (
+      status === 'PENDENTE' &&
+      !['CRIANDO', 'PENDENTE'].includes(tentativa.status)
+    )
+      return tentativa.status;
+    if (
+      tentativa.status === 'CONFIRMADA' &&
+      (!reembolso ||
+        tentativa.status_reembolso === reembolso ||
+        tentativa.status_reembolso === 'REEMBOLSADO')
+    )
+      return tentativa.status;
+
+    const criadaEm = Date.parse(order.created_date ?? '');
+    const expiraEm = new Date(
+      (Number.isFinite(criadaEm) ? criadaEm : Date.now()) +
+        obterValidadePix().milissegundos,
+    );
+    await client.query(
+      `UPDATE tentativas_mensalidade_pix SET order_id = $2, status = $3, email_pagador = NULL,
+         qr_code = COALESCE($4, qr_code), qr_code_base64 = COALESCE($5, qr_code_base64),
+         expira_em = COALESCE(expira_em, $6),
+         confirmado_em = CASE WHEN $3 = 'CONFIRMADA' THEN COALESCE(confirmado_em, now()) ELSE confirmado_em END,
+         status_reembolso = COALESCE($7, status_reembolso)
+       WHERE id = $1`,
+      [
+        tentativa.id,
+        order.id,
+        status,
+        resultado.metodo?.qr_code ?? null,
+        resultado.metodo?.qr_code_base64 ?? null,
+        expiraEm,
+        reembolso,
+      ],
+    );
+    if (
+      status !== tentativa.status ||
+      (reembolso && reembolso !== tentativa.status_reembolso)
+    ) {
+      await criarLog(
+        {
+          organizacaoid: tentativa.organizacaoid,
+          feitoporusuarioid: usuario,
+          feitoem: new Date(),
+          acao: 'put',
+          antes: {
+            status: tentativa.status,
+            status_reembolso: tentativa.status_reembolso,
+          },
+          depois: {
+            order_id: order.id,
+            mensalidadeid: tentativa.mensalidadeid,
+            status,
+            status_reembolso: reembolso ?? tentativa.status_reembolso,
+          },
+        },
+        client,
+      );
+    }
+    if (status === 'CONFIRMADA' && tentativa.status !== 'CONFIRMADA') {
+      await client.query(
+        'SELECT id FROM organizacoes WHERE id = $1 FOR UPDATE',
+        [tentativa.organizacaoid],
+      );
+      await client.query(
+        'UPDATE mensalidades_pix SET quitado_em = now() WHERE id = $1 AND quitado_em IS NULL',
+        [tentativa.mensalidadeid],
+      );
+      await client.query(
+        `UPDATE organizacoes o SET status_pagamento = CASE
             WHEN EXISTS (SELECT 1 FROM mensalidades_pix m WHERE m.organizacaoid = o.id
               AND m.quitado_em IS NULL AND m.vencimento < (now() AT TIME ZONE 'America/Sao_Paulo')::date) THEN 'ATRASADO'
             WHEN EXISTS (SELECT 1 FROM mensalidades_pix m WHERE m.organizacaoid = o.id AND m.quitado_em IS NULL) THEN 'PENDENTE'
             ELSE 'PAGO' END WHERE o.id = $1`,
-          [t.organizacaoid],
-        );
-      }
-      return false;
-    });
+        [tentativa.organizacaoid],
+      );
+    }
+    return status;
   }
+}
+
+/** Retorna a referência quando ela pode ser consultada como UUID da mensalidade. */
+function uuidDaReferencia(referencia: string): string | null {
+  return typeof referencia === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      referencia,
+    )
+    ? referencia
+    : null;
+}
+
+/** Converte a duração ISO 8601 configurada para o intervalo aceito pelo Pix. */
+function obterValidadePix(): { duracao: string; milissegundos: number } {
+  const duracao = process.env.MERCADO_PAGO_EXPIRATION_TIME?.trim() || 'PT30M';
+  const partes =
+    /^P(?:(\d+)D)?(?:T(?=\d)(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(duracao);
+  const [, dias = '0', horas = '0', minutos = '0', segundos = '0'] =
+    partes ?? [];
+  const totalSegundos =
+    Number(dias) * 86_400 +
+    Number(horas) * 3_600 +
+    Number(minutos) * 60 +
+    Number(segundos);
+  if (totalSegundos < 1_800 || totalSegundos > 2_592_000) {
+    throw new Error(
+      'MERCADO_PAGO_EXPIRATION_TIME deve definir de 30 minutos a 30 dias em ISO 8601.',
+    );
+  }
+  return { duracao, milissegundos: totalSegundos * 1_000 };
 }

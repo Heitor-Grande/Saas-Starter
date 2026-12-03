@@ -2,7 +2,7 @@ export type LogDto = {
   id: number;
   organizacaoid: number;
   organizacaonome: string;
-  feitoporusuarioid: number;
+  feitoporusuarioid: number | null;
   usuarionome: string;
   usuarioemail: string;
   perfil: string;

@@ -8,7 +8,10 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { JwtAuthenticatedRequest } from '../../middleware/jwt-auth/jwt-auth.middleware';
 import { postgresPool } from '../../shared/infrastructure/database/postgres/postgres';
-import { exigeRegularizacaoPix, MENSAGEM_ORGANIZACAO_INDISPONIVEL } from './acesso-pagamentos';
+import {
+  exigeRegularizacaoPix,
+  MENSAGEM_ORGANIZACAO_INDISPONIVEL,
+} from './acesso-pagamentos';
 
 export const PERMITE_REGULARIZACAO_PIX = 'permiteRegularizacaoPix';
 
