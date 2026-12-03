@@ -53,13 +53,19 @@ Execute `npm test` para verificar se as variáveis globais obrigatórias estão 
 
 As regras detalhadas estão em [agents/AGENTS.md](../agents/AGENTS.md).
 
+### Instalação do banco de dados
+
+Para um banco vazio, use apenas os arquivos SQL de [docs/migration/base](docs/migration/base), em ordem numérica, com `99-foreign-keys.sql` por último. A base consolida o schema até a migration 20. Planos, perfis, permissões, vínculos e a configuração global padrão são inseridos nos arquivos que criam suas respectivas tabelas.
+
+Em um banco existente, use apenas as migrations históricas pendentes em [docs/migration](docs/migration). A base consolidada é destinada a instalações novas.
+
 ### Geração de mensalidades Pix
 
-Para habilitar a geração, aplique em ordem as migrations aprovadas `11-faturamento-pix.sql` e `12-planos-valor-positivo.sql` antes de iniciar esta versão. A primeira migration registra a competência inicial das organizações Pix existentes com base na data de implantação em São Paulo.
+Em bancos existentes, a migration `11-faturamento-pix.sql` registra a competência inicial das organizações Pix com base na data de implantação em São Paulo. A migration `12-planos-valor-positivo.sql` exige planos com valor positivo.
 
 O backend verifica as competências elegíveis ao iniciar e após o intervalo definido em **Configurações Globais → Pix**, com padrão de 60 segundos após cada ciclo. O cadastro Pix gera a primeira mensalidade no próprio mês para permitir o pagamento imediato. As mensalidades seguintes vencem no dia do cadastro, limitado ao último dia de cada mês, e são geradas cinco dias antes, inclusive quando essa data cai no mês anterior. A rotina recupera competências faltantes desde a competência inicial cadastrada e preserva os vencimentos das mensalidades já emitidas.
 
-Aplique as migrations aprovadas `19-calendario-e-aviso-mensalidades-pix.sql` e `20-intervalos-faturamento-pix.sql` após a migration 18 e antes de iniciar esta versão. Cada nova mensalidade em aberto fica pendente de aviso ao usuário responsável pela organização. O backend usa o SMTP das Configurações Globais, consome o aviso antes de enviar e registra falhas no log, sem reenvio automático.
+Em bancos existentes, aplique as migrations aprovadas `19-calendario-e-aviso-mensalidades-pix.sql` e `20-intervalos-faturamento-pix.sql` após a migration 18 e antes de iniciar esta versão. Cada nova mensalidade em aberto fica pendente de aviso ao usuário responsável pela organização. O backend usa o SMTP das Configurações Globais, consome o aviso antes de enviar e registra falhas no log, sem reenvio automático.
 
 Configure `MERCADO_PAGO_ACCESS_TOKEN` no ambiente do backend. `MERCADO_PAGO_BASE_URL` aponta para `https://api.mercadopago.com` por padrão. Use credenciais de teste para homologação.
 
