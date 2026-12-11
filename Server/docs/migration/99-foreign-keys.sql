@@ -57,3 +57,13 @@ ALTER TABLE public.mensalidades_pix
 ALTER TABLE public.tentativas_mensalidade_pix
     ADD CONSTRAINT tentativas_mensalidade_pix_mensalidadeid_fkey
     FOREIGN KEY (mensalidadeid) REFERENCES public.mensalidades_pix (id);
+
+ALTER TABLE public.assinaturas_credito
+    ADD CONSTRAINT assinaturas_credito_organizacaoid_fkey
+    FOREIGN KEY (organizacaoid) REFERENCES public.organizacoes (id) ON DELETE RESTRICT;
+
+ALTER TABLE public.mensalidades_credito
+    ADD CONSTRAINT mensalidades_credito_organizacaoid_fkey
+    FOREIGN KEY (organizacaoid) REFERENCES public.assinaturas_credito (organizacaoid) ON DELETE RESTRICT,
+    ADD CONSTRAINT mensalidades_credito_transferida_pix_id_fkey
+    FOREIGN KEY (transferida_pix_id) REFERENCES public.mensalidades_pix (id) ON DELETE RESTRICT;

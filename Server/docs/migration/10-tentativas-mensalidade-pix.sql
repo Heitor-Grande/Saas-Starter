@@ -4,6 +4,7 @@ CREATE TABLE public.tentativas_mensalidade_pix (
     order_id text UNIQUE,
     chave_idempotencia uuid NOT NULL UNIQUE,
     email_pagador text,
+    metodo text NOT NULL DEFAULT 'PIX' CHECK (metodo IN ('PIX', 'CREDITO')),
     valor numeric(15, 2) NOT NULL CHECK (valor > 0),
     status text NOT NULL CHECK (status IN (
         'CRIANDO', 'PENDENTE', 'CONFIRMADA', 'CANCELADA', 'EXPIRADA', 'REJEITADA'

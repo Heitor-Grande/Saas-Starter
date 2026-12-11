@@ -18,6 +18,9 @@ CREATE TABLE public.organizacoes (
     opcao_pagamento text NOT NULL DEFAULT 'PIX',
     status_pagamento text NOT NULL DEFAULT 'PAGO',
     primeira_competencia_pix date,
+    inicio_credito_em date,
+    dia_vencimento_pix integer CHECK (dia_vencimento_pix BETWEEN 1 AND 31),
+    trocando_pagamento_para text CHECK (trocando_pagamento_para IN ('PIX', 'CREDITO')),
     CONSTRAINT organizacoes_primeira_competencia_pix_check
         CHECK (EXTRACT(DAY FROM primeira_competencia_pix) = 1),
     CONSTRAINT organizacoes_cnpj_unique UNIQUE (cnpj)

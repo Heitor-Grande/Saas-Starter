@@ -15,6 +15,9 @@ CREATE TABLE public.configuracao_global (
         CHECK (intervalo_faturamento_pix_segundos BETWEEN 1 AND 2147483),
     intervalo_atualizacao_pix_segundos integer NOT NULL DEFAULT 5
         CHECK (intervalo_atualizacao_pix_segundos BETWEEN 1 AND 2147483),
+    intervalo_conciliacao_credito_segundos integer NOT NULL DEFAULT 60,
+    CONSTRAINT configuracao_global_intervalo_conciliacao_credito_check
+        CHECK (intervalo_conciliacao_credito_segundos BETWEEN 1 AND 240),
     CONSTRAINT configuracao_global_id_check CHECK ((id = 1)),
     CONSTRAINT configuracao_global_pkey PRIMARY KEY (id)
 );
