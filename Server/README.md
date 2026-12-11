@@ -55,9 +55,9 @@ As regras detalhadas estão em [agents/AGENTS.md](../agents/AGENTS.md).
 
 ### Instalação do banco de dados
 
-Para um banco vazio, use apenas os arquivos SQL de [docs/migration/base](docs/migration/base), em ordem numérica, com `99-foreign-keys.sql` por último. A base consolida o schema até a migration 20. Planos, perfis, permissões, vínculos e a configuração global padrão são inseridos nos arquivos que criam suas respectivas tabelas.
+Para um banco vazio, use apenas os arquivos SQL de [docs/migration/base](docs/migration/base), em ordem numérica, com `99-foreign-keys.sql` por último. A base consolida o schema até a migration 26. Planos, perfis, permissões, vínculos e a configuração global padrão são inseridos nos arquivos que criam suas respectivas tabelas.
 
-Em um banco existente, use apenas as migrations históricas pendentes em [docs/migration](docs/migration). A base consolidada é destinada a instalações novas.
+Em um banco existente com o schema na versão 20, aplique em ordem somente as migrations pendentes de 21 a 26 na [raiz de docs/migration](docs/migration). Os arquivos 01 a 10 e 99 na raiz compõem a versão anterior da base, até a migration 20. As migrations incrementais de 11 a 20 estão no histórico do Git anterior ao commit de consolidação dessa base.
 
 ### Geração de mensalidades Pix
 
@@ -91,7 +91,7 @@ A cada ciclo de faturamento, o backend marca como `ATRASADO` a organização que
 
 O responsável escolhe cartão no cadastro de uma nova organização e autoriza a cobrança recorrente em `/pagamentos` após confirmar o e-mail e entrar. O Mercado Pago recebe os dados do cartão em campos seguros. O backend recebe apenas o token de autorização e usa o valor do plano no banco.
 
-Antes de habilitar o cadastro com cartão, aplique em ordem as migrations aprovadas `21-assinaturas-credito.sql` e `22-mensalidades-credito.sql`. Configure `MERCADO_PAGO_ASSINATURAS_BACK_URL` com a URL HTTPS do frontend terminada em `/pagamentos`, `NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY` no frontend e o Access Token e a chave de webhook no backend. Use credenciais da mesma aplicação do Mercado Pago. Habilite os eventos `subscription_preapproval` e `subscription_authorized_payment` no webhook existente, além do evento de Order para Pix.
+Em bancos existentes, antes de habilitar o cadastro com cartão, aplique em ordem as migrations aprovadas `21-assinaturas-credito.sql` e `22-mensalidades-credito.sql`. Configure `MERCADO_PAGO_ASSINATURAS_BACK_URL` com a URL HTTPS do frontend terminada em `/pagamentos`, `NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY` no frontend e o Access Token e a chave de webhook no backend. Use credenciais da mesma aplicação do Mercado Pago. Habilite os eventos `subscription_preapproval` e `subscription_authorized_payment` no webhook existente, além do evento de Order para Pix.
 
 A autorização do cartão mantém o cadastro pendente até a confirmação da primeira mensalidade. Uma recusa mantém o responsável em `/pagamentos`, inclusive enquanto houver retentativas. A aprovação posterior libera as demais áreas quando todas as mensalidades recusadas estiverem quitadas e a assinatura continuar válida.
 
@@ -105,9 +105,9 @@ Em **Pagamentos**, o responsável pode trocar entre Pix e cartão com a organiza
 
 Na troca para cartão, as mensalidades transferidas podem ser pagas individualmente em **Pagamentos**. A autorização da recorrência é feita no formulário de assinatura, e o primeiro vencimento da recorrência fica após as competências já emitidas. Na troca para Pix, a recorrência anterior é encerrada no Mercado Pago. Uma competência já paga continua quitada, e o Pix recorrente começa na próxima competência.
 
-Antes de disponibilizar a reativação, aplique a migration `25-assinatura-das-mensalidades-credito.sql` após aprovação. Ela vincula as faturas existentes à assinatura que as originou, para que o pagamento de uma assinatura antiga não libere o acesso de uma nova.
+Em bancos existentes, antes de disponibilizar a reativação, aplique a migration `25-assinatura-das-mensalidades-credito.sql` após aprovação. Ela vincula as faturas existentes à assinatura que as originou, para que o pagamento de uma assinatura antiga não libere o acesso de uma nova.
 
-Antes de disponibilizar a troca de forma de pagamento, aplique também a migration `26-troca-forma-pagamento.sql` após aprovação. As cobranças avulsas no cartão usam a Orders API e o evento **Order (Mercado Pago)** do webhook existente.
+Em bancos existentes, antes de disponibilizar a troca de forma de pagamento, aplique também a migration `26-troca-forma-pagamento.sql` após aprovação. As cobranças avulsas no cartão usam a Orders API e o evento **Order (Mercado Pago)** do webhook existente.
 
 ## Objetivo final
 

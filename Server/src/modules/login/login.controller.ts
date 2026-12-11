@@ -15,8 +15,14 @@ import type { Response } from 'express';
 import { createApiResponse } from '../../util/api-response/api-response';
 import type { LoginRequestDto } from './dto/login.dto';
 import { LoginService } from './login.service';
-import { PERMITE_REGULARIZACAO_PIX, type RequisicaoComAcessoPix } from '../faturamento-pix/acesso-pagamentos.guard';
-import { ADMIN_PAGAMENTOS, MENSAGEM_ORGANIZACAO_INDISPONIVEL } from '../faturamento-pix/acesso-pagamentos';
+import {
+  PERMITE_REGULARIZACAO_PIX,
+  type RequisicaoComAcessoPix,
+} from '../faturamento-pix/acesso-pagamentos.guard';
+import {
+  ADMIN_PAGAMENTOS,
+  MENSAGEM_ORGANIZACAO_INDISPONIVEL,
+} from '../faturamento-pix/acesso-pagamentos';
 import { verificaPermissaoUsuario } from '../../util/verificaPermissaoUsuario/verificaPermissaoUsuario';
 
 @Controller('login')
@@ -32,7 +38,10 @@ export class LoginController {
   @Get('acesso')
   @SetMetadata(PERMITE_REGULARIZACAO_PIX, true)
   async acesso(@Req() request: RequisicaoComAcessoPix) {
-    const podeAcessarPagamentos = await verificaPermissaoUsuario(request.jwtPayload.usuarioid, ADMIN_PAGAMENTOS);
+    const podeAcessarPagamentos = await verificaPermissaoUsuario(
+      request.jwtPayload.usuarioid,
+      ADMIN_PAGAMENTOS,
+    );
     if (request.restritoAPagamentos && !podeAcessarPagamentos) {
       throw new ForbiddenException(MENSAGEM_ORGANIZACAO_INDISPONIVEL);
     }

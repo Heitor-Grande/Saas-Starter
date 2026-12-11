@@ -21,7 +21,11 @@ type OrganizacaoRow = Omit<MinhaOrganizacaoDto, 'usuarios' | 'planos'>;
 export class MinhaOrganizacaoService {
   /** Consulta a organização identificada exclusivamente pelo JWT. */
   async findById(organizacaoId: number): Promise<MinhaOrganizacaoDto> {
-    return this.carregar(organizacaoId, postgresPool);
+    const { organizacao, usuarios, planos } = await this.carregar(
+      organizacaoId,
+      postgresPool,
+    );
+    return { ...organizacao, usuarios, planos };
   }
 
   /** Atualiza todos os campos editáveis da organização e preserva seu status. */
@@ -94,8 +98,10 @@ export class MinhaOrganizacaoService {
           ],
         );
 
-        const organizacao = await this.carregar(organizacaoId, client);
-        const { usuarios: _usuarios, planos: _planos, ...depois } = organizacao;
+        const { organizacao, usuarios, planos } = await this.carregar(
+          organizacaoId,
+          client,
+        );
         await criarLog(
           {
             organizacaoid: organizacaoId,
@@ -103,12 +109,12 @@ export class MinhaOrganizacaoService {
             feitoem: new Date(),
             acao: 'put',
             antes: anterior,
-            depois,
+            depois: organizacao,
           },
           client,
         );
 
-        return organizacao;
+        return { ...organizacao, usuarios, planos };
       });
     } catch (error) {
       if (this.isUniqueViolation(error)) {
@@ -118,10 +124,15 @@ export class MinhaOrganizacaoService {
     }
   }
 
+  /** Consulta a organização pelo ID e retorna seus dados e as opções do formulário. */
   private async carregar(
     organizacaoId: number,
     executor: QueryExecutor,
-  ): Promise<MinhaOrganizacaoDto> {
+  ): Promise<{
+    organizacao: OrganizacaoRow;
+    usuarios: OpcaoOrganizacaoDto[];
+    planos: OpcaoOrganizacaoDto[];
+  }> {
     const result = await executor.query<OrganizacaoRow>(
       `SELECT
         organizacoes.id,
@@ -155,7 +166,7 @@ export class MinhaOrganizacaoService {
       'SELECT id, nome FROM planos ORDER BY nome',
     );
 
-    return { ...organizacao, usuarios: usuarios.rows, planos: planos.rows };
+    return { organizacao, usuarios: usuarios.rows, planos: planos.rows };
   }
 
   private validar(

@@ -373,15 +373,15 @@ export class CadastroInicialService {
     }
 
     if (dados.cnpj.length !== 14) {
-      throw new BadRequestException('O CNPJ deve conter 14 digitos.');
+      throw new BadRequestException('O CNPJ deve conter 14 dígitos.');
     }
 
     if (!Number.isInteger(dados.planoid) || dados.planoid <= 0) {
-      throw new BadRequestException('O plano informado é invalido.');
+      throw new BadRequestException('O plano informado é inválido.');
     }
 
     if (dados.cep.length !== 8) {
-      throw new BadRequestException('O CEP deve conter 8 digitos.');
+      throw new BadRequestException('O CEP deve conter 8 dígitos.');
     }
 
     if (!dados.logradouro || dados.logradouro.length > 50) {
@@ -454,11 +454,11 @@ export class CadastroInicialService {
     }
 
     if (dados.cpf.length !== 11) {
-      throw new BadRequestException('O CPF deve conter 11 digitos.');
+      throw new BadRequestException('O CPF deve conter 11 dígitos.');
     }
 
     if (!this.isDataValida(dados.datanascimento)) {
-      throw new BadRequestException('A data de nascimento e invalida.');
+      throw new BadRequestException('A data de nascimento é inválida.');
     }
 
     if (
@@ -466,11 +466,11 @@ export class CadastroInicialService {
       dados.email.length > 100 ||
       !dados.email.includes('@')
     ) {
-      throw new BadRequestException('O e-mail informado é invalido.');
+      throw new BadRequestException('O e-mail informado é inválido.');
     }
 
     if (dados.telefone.length < 10 || dados.telefone.length > 11) {
-      throw new BadRequestException('O telefone deve conter 10 ou 11 digitos.');
+      throw new BadRequestException('O telefone deve conter 10 ou 11 dígitos.');
     }
 
     if (dados.cargo.length > 100) {
@@ -480,7 +480,7 @@ export class CadastroInicialService {
     }
 
     if (typeof dados.ativo !== 'boolean') {
-      throw new BadRequestException('O status do usuario é invalido.');
+      throw new BadRequestException('O status do usuário é inválido.');
     }
 
     if (!validarForcaSenha(usuario?.senha)) {

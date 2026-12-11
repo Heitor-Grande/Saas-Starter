@@ -25,8 +25,10 @@ import { UsuariosService } from './usuarios.service';
 @SetMetadata(PERMISSAO_NECESSARIA_KEY, 'VisualizarUsuarios')
 @Controller('usuarios')
 export class UsuariosController {
+  /** Recebe o serviço de gerenciamento dos usuários da organização. */
   constructor(private readonly service: UsuariosService) {}
 
+  /** Cadastra os dados do formulário na organização do JWT e retorna o novo usuário. */
   @SetMetadata(PERMISSAO_NECESSARIA_KEY, 'CriarUsuarios')
   @Post()
   async create(
@@ -50,10 +52,29 @@ export class UsuariosController {
           ),
         );
     } catch (error) {
-      return this.handleError(error, response, 'criar');
+      if (error instanceof BadRequestException) {
+        return response
+          .status(HttpStatus.BAD_REQUEST)
+          .json(createApiResponse(error.message, HttpStatus.BAD_REQUEST, null));
+      }
+      if (error instanceof ConflictException) {
+        return response
+          .status(HttpStatus.CONFLICT)
+          .json(createApiResponse(error.message, HttpStatus.CONFLICT, null));
+      }
+      return response
+        .status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .json(
+          createApiResponse(
+            'Erro ao criar usuário.',
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            null,
+          ),
+        );
     }
   }
 
+  /** Retorna a lista de usuários da organização identificada pelo JWT. */
   @Get()
   async findAll(
     @Req() request: JwtAuthenticatedRequest,
@@ -72,8 +93,16 @@ export class UsuariosController {
             usuarios,
           ),
         );
-    } catch (error) {
-      return this.handleError(error, response, 'consultar');
+    } catch {
+      return response
+        .status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .json(
+          createApiResponse(
+            'Erro ao consultar usuário.',
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            null,
+          ),
+        );
     }
   }
 
@@ -82,9 +111,14 @@ export class UsuariosController {
   @SetMetadata(PERMISSAO_NECESSARIA_KEY, 'CriarUsuarios')
   async listarOpcoesPerfil() {
     const perfis = await this.service.listarOpcoesPerfil();
-    return createApiResponse('Opções de perfil consultadas.', HttpStatus.OK, perfis);
+    return createApiResponse(
+      'Opções de perfil consultadas.',
+      HttpStatus.OK,
+      perfis,
+    );
   }
 
+  /** Retorna os dados e as opções de perfil do usuário solicitado na organização do JWT. */
   @Get(':id')
   async findOne(
     @Param('id') id: string,
@@ -106,10 +140,29 @@ export class UsuariosController {
           ),
         );
     } catch (error) {
-      return this.handleError(error, response, 'consultar');
+      if (error instanceof BadRequestException) {
+        return response
+          .status(HttpStatus.BAD_REQUEST)
+          .json(createApiResponse(error.message, HttpStatus.BAD_REQUEST, null));
+      }
+      if (error instanceof NotFoundException) {
+        return response
+          .status(HttpStatus.NOT_FOUND)
+          .json(createApiResponse(error.message, HttpStatus.NOT_FOUND, null));
+      }
+      return response
+        .status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .json(
+          createApiResponse(
+            'Erro ao consultar usuário.',
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            null,
+          ),
+        );
     }
   }
 
+  /** Atualiza o usuário indicado pelo ID com os dados do formulário e retorna o resultado. */
   @SetMetadata(PERMISSAO_NECESSARIA_KEY, 'AtualizarUsuarios')
   @Put(':id')
   async update(
@@ -135,10 +188,34 @@ export class UsuariosController {
           ),
         );
     } catch (error) {
-      return this.handleError(error, response, 'atualizar');
+      if (error instanceof BadRequestException) {
+        return response
+          .status(HttpStatus.BAD_REQUEST)
+          .json(createApiResponse(error.message, HttpStatus.BAD_REQUEST, null));
+      }
+      if (error instanceof NotFoundException) {
+        return response
+          .status(HttpStatus.NOT_FOUND)
+          .json(createApiResponse(error.message, HttpStatus.NOT_FOUND, null));
+      }
+      if (error instanceof ConflictException) {
+        return response
+          .status(HttpStatus.CONFLICT)
+          .json(createApiResponse(error.message, HttpStatus.CONFLICT, null));
+      }
+      return response
+        .status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .json(
+          createApiResponse(
+            'Erro ao atualizar usuário.',
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            null,
+          ),
+        );
     }
   }
 
+  /** Exclui o usuário indicado pelo ID na organização do JWT e confirma a operação. */
   @SetMetadata(PERMISSAO_NECESSARIA_KEY, 'DeletarUsuarios')
   @Delete(':id')
   async remove(
@@ -158,39 +235,35 @@ export class UsuariosController {
           createApiResponse('Usuário excluído com sucesso.', HttpStatus.OK),
         );
     } catch (error) {
-      return this.handleError(error, response, 'excluir');
+      if (error instanceof BadRequestException) {
+        return response
+          .status(HttpStatus.BAD_REQUEST)
+          .json(createApiResponse(error.message, HttpStatus.BAD_REQUEST, null));
+      }
+      if (error instanceof NotFoundException) {
+        return response
+          .status(HttpStatus.NOT_FOUND)
+          .json(createApiResponse(error.message, HttpStatus.NOT_FOUND, null));
+      }
+      if (error instanceof ForbiddenException) {
+        return response
+          .status(HttpStatus.FORBIDDEN)
+          .json(createApiResponse(error.message, HttpStatus.FORBIDDEN, null));
+      }
+      if (error instanceof ConflictException) {
+        return response
+          .status(HttpStatus.CONFLICT)
+          .json(createApiResponse(error.message, HttpStatus.CONFLICT, null));
+      }
+      return response
+        .status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .json(
+          createApiResponse(
+            'Erro ao excluir usuário.',
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            null,
+          ),
+        );
     }
-  }
-
-  private handleError(
-    error: unknown,
-    response: Response,
-    operacao: 'criar' | 'consultar' | 'atualizar' | 'excluir',
-  ): Response {
-    if (error instanceof BadRequestException)
-      return response
-        .status(HttpStatus.BAD_REQUEST)
-        .json(createApiResponse(error.message, HttpStatus.BAD_REQUEST, null));
-    if (error instanceof NotFoundException)
-      return response
-        .status(HttpStatus.NOT_FOUND)
-        .json(createApiResponse(error.message, HttpStatus.NOT_FOUND, null));
-    if (error instanceof ForbiddenException)
-      return response
-        .status(HttpStatus.FORBIDDEN)
-        .json(createApiResponse(error.message, HttpStatus.FORBIDDEN, null));
-    if (error instanceof ConflictException)
-      return response
-        .status(HttpStatus.CONFLICT)
-        .json(createApiResponse(error.message, HttpStatus.CONFLICT, null));
-    return response
-      .status(HttpStatus.INTERNAL_SERVER_ERROR)
-      .json(
-        createApiResponse(
-          `Erro ao ${operacao} usuário.`,
-          HttpStatus.INTERNAL_SERVER_ERROR,
-          null,
-        ),
-      );
   }
 }
