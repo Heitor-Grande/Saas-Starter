@@ -20,7 +20,7 @@ export class ConfiguracaoGlobalService {
       `SELECT id, nome_aplicacao, email_suporte, smtp_servidor, smtp_porta,
         smtp_usuario, smtp_senha, smtp_remetente_nome, smtp_remetente_email,
         intervalo_faturamento_pix_segundos, intervalo_atualizacao_pix_segundos,
-        criado_em, atualizado_em, atualizadoporusuarioid
+        intervalo_conciliacao_credito_segundos, criado_em, atualizado_em, atualizadoporusuarioid
       FROM configuracao_global WHERE id = 1`,
     );
     if (!result.rows[0])
@@ -45,7 +45,8 @@ export class ConfiguracaoGlobalService {
         `SELECT id, nome_aplicacao, email_suporte, smtp_servidor, smtp_porta,
           smtp_usuario, smtp_remetente_nome, smtp_remetente_email, criado_em,
           atualizado_em, atualizadoporusuarioid,
-          intervalo_faturamento_pix_segundos, intervalo_atualizacao_pix_segundos
+          intervalo_faturamento_pix_segundos, intervalo_atualizacao_pix_segundos,
+          intervalo_conciliacao_credito_segundos
         FROM configuracao_global WHERE id = 1 FOR UPDATE`,
       );
       const anterior = anteriorResult.rows[0];
@@ -58,12 +59,14 @@ export class ConfiguracaoGlobalService {
           smtp_remetente_nome = $7, smtp_remetente_email = $8,
           atualizado_em = CURRENT_TIMESTAMP, atualizadoporusuarioid = $9,
           intervalo_faturamento_pix_segundos = COALESCE($10, intervalo_faturamento_pix_segundos),
-          intervalo_atualizacao_pix_segundos = COALESCE($11, intervalo_atualizacao_pix_segundos)
+          intervalo_atualizacao_pix_segundos = COALESCE($11, intervalo_atualizacao_pix_segundos),
+          intervalo_conciliacao_credito_segundos = COALESCE($12, intervalo_conciliacao_credito_segundos)
         WHERE id = 1
         RETURNING id, nome_aplicacao, email_suporte, smtp_servidor, smtp_porta,
           smtp_usuario, smtp_remetente_nome, smtp_remetente_email, criado_em,
           atualizado_em, atualizadoporusuarioid,
-          intervalo_faturamento_pix_segundos, intervalo_atualizacao_pix_segundos`,
+          intervalo_faturamento_pix_segundos, intervalo_atualizacao_pix_segundos,
+          intervalo_conciliacao_credito_segundos`,
         [
           dados.nome_aplicacao,
           dados.email_suporte,
@@ -76,6 +79,7 @@ export class ConfiguracaoGlobalService {
           usuarioId,
           dados.intervalo_faturamento_pix_segundos,
           dados.intervalo_atualizacao_pix_segundos,
+          dados.intervalo_conciliacao_credito_segundos,
         ],
       );
       const configuracao = result.rows[0];
@@ -109,6 +113,8 @@ export class ConfiguracaoGlobalService {
         dto.intervalo_faturamento_pix_segundos,
       intervalo_atualizacao_pix_segundos:
         dto.intervalo_atualizacao_pix_segundos,
+      intervalo_conciliacao_credito_segundos:
+        dto.intervalo_conciliacao_credito_segundos,
     };
     for (const intervalo of [
       dados.intervalo_faturamento_pix_segundos,
@@ -122,6 +128,17 @@ export class ConfiguracaoGlobalService {
           'Informe os intervalos do Pix em segundos inteiros entre 1 e 2.147.483.',
         );
       }
+    }
+    const intervaloCredito = dados.intervalo_conciliacao_credito_segundos;
+    if (
+      intervaloCredito !== undefined &&
+      (!Number.isInteger(intervaloCredito) ||
+        intervaloCredito < 1 ||
+        intervaloCredito > 240)
+    ) {
+      throw new BadRequestException(
+        'Informe o intervalo da conciliação de crédito em segundos inteiros entre 1 e 240.',
+      );
     }
     if (!dados.nome_aplicacao || dados.nome_aplicacao.length > 100)
       throw new BadRequestException(

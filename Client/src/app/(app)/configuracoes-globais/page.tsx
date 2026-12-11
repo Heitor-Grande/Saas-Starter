@@ -20,6 +20,7 @@ interface Settings {
   smtp_remetente_email: string | null;
   intervalo_faturamento_pix_segundos: number | null;
   intervalo_atualizacao_pix_segundos: number | null;
+  intervalo_conciliacao_credito_segundos: number | null;
 }
 interface ApiResponse<T> {
   message?: string;
@@ -38,6 +39,8 @@ function camposEditaveis(dados: Settings): Settings {
       dados.intervalo_faturamento_pix_segundos,
     intervalo_atualizacao_pix_segundos:
       dados.intervalo_atualizacao_pix_segundos,
+    intervalo_conciliacao_credito_segundos:
+      dados.intervalo_conciliacao_credito_segundos,
   };
 }
 
@@ -116,8 +119,13 @@ export default function GlobalSettingsPage() {
       )
     ) {
       setFormError(
-        "Informe os dois intervalos do Pix em segundos inteiros entre 1 e 2.147.483.",
+        "Informe os intervalos do Pix em segundos inteiros entre 1 e 2.147.483.",
       );
+      return;
+    }
+    const intervaloCredito = settings.intervalo_conciliacao_credito_segundos;
+    if (intervaloCredito === null || !Number.isInteger(intervaloCredito) || intervaloCredito < 1 || intervaloCredito > 240) {
+      setFormError("Informe o intervalo da conciliação de crédito em segundos inteiros entre 1 e 240.");
       return;
     }
     setIsSaving(true);
@@ -349,6 +357,32 @@ export default function GlobalSettingsPage() {
                         event.target.value === ""
                           ? null
                           : Number(event.target.value),
+                      )
+                    }
+                  />
+                </Col>
+              </Row>
+            </section>
+            <div className="global-settings-divider" aria-hidden="true" />
+            <section aria-labelledby="global-settings-credito">
+              <div className="global-settings-section-heading">
+                <h2 id="global-settings-credito">Crédito</h2>
+              </div>
+              <Row className="g-3">
+                <Col md={6}>
+                  <FormInput
+                    id="intervaloConciliacaoCredito"
+                    label="Intervalo da conciliação da ativação (segundos)"
+                    tooltip="Espera entre consultas do backend ao Mercado Pago. O limite é de 4 minutos."
+                    type="number"
+                    min={1}
+                    max={240}
+                    required
+                    value={settings.intervalo_conciliacao_credito_segundos ?? ""}
+                    onChange={(event) =>
+                      update(
+                        "intervalo_conciliacao_credito_segundos",
+                        event.target.value === "" ? null : Number(event.target.value),
                       )
                     }
                   />

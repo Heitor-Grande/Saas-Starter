@@ -48,7 +48,7 @@ export const mainNavigation: NavigationItem[] = [
         permissao: "AdminPagamentos",
         href: "/pagamentos",
         label: "Pagamentos",
-        description: "Mensalidades e pagamento via Pix"
+        description: "Mensalidades e formas de pagamento"
       }
     ]
   },

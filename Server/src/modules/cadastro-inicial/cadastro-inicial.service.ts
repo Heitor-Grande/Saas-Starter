@@ -67,8 +67,9 @@ export class CadastroInicialService {
     if (
       !payload ||
       payload.finalidade !== 'confirmacao-cadastro' ||
-      !/^\d{6}$/.test(codigo || '') ||
-      !validateHash(codigo!, payload.codigoHash)
+      !codigo ||
+      !/^\d{6}$/.test(codigo) ||
+      !validateHash(codigo, payload.codigoHash)
     ) {
       throw new UnauthorizedException('Código inválido ou expirado.');
     }
@@ -91,6 +92,7 @@ export class CadastroInicialService {
   async create(dto: CreateCadastroInicialDto): Promise<CadastroInicialDto> {
     const organizacao = this.validarOrganizacao(dto.organizacao);
     const usuario = this.validarUsuario(dto.usuario);
+    const metodo = dto.metodoPagamento ?? 'PIX';
     const senha = dto.usuario?.senha;
     if (process.env.BCRYPT_SALT_ROUNDS === undefined) {
       throw new BadRequestException(
@@ -128,8 +130,8 @@ export class CadastroInicialService {
             $1, $2, $3, NULL, $4, $5, $6, $7, $8, $9, $10,
             CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo', NULL,
             CURRENT_TIMESTAMP, NULL,
-            date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date,
-            'PIX', 'PENDENTE'
+            CASE WHEN $11 = 'PIX' THEN date_trunc('month', CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date END,
+            $11, 'PENDENTE'
           )
           RETURNING
             id,
@@ -159,6 +161,7 @@ export class CadastroInicialService {
               organizacao.bairro,
               organizacao.cidade,
               organizacao.estado,
+              metodo,
             ],
           );
         const organizacaoCriada = organizacaoResult.rows[0];
@@ -241,11 +244,13 @@ export class CadastroInicialService {
             [usuarioCriado.id, organizacaoCriada.id],
           );
 
-        await garantirMensalidadeAtivacaoPix(
-          client,
-          organizacaoCriada.id,
-          usuarioCriado.id,
-        );
+        if (metodo === 'PIX') {
+          await garantirMensalidadeAtivacaoPix(
+            client,
+            organizacaoCriada.id,
+            usuarioCriado.id,
+          );
+        }
 
         await criarLog(
           {
@@ -256,6 +261,7 @@ export class CadastroInicialService {
             depois: {
               organizacao: organizacaoAtualizadaResult.rows[0],
               usuario: usuarioCriado,
+              metodoPagamento: metodo,
             },
           },
           client,
@@ -282,7 +288,21 @@ export class CadastroInicialService {
   ): CreateCadastroInicialDto {
     const organizacao = this.validarOrganizacao(dto?.organizacao);
     const usuario = this.validarUsuario(dto?.usuario);
-    return { organizacao, usuario: { ...usuario, senha: dto.usuario.senha } };
+    const metodoPagamento = dto.metodoPagamento ?? 'PIX';
+    if (metodoPagamento !== 'PIX' && metodoPagamento !== 'CREDITO') {
+      throw new BadRequestException('Método de pagamento inválido.');
+    }
+    if (
+      metodoPagamento === 'CREDITO' &&
+      !process.env.MERCADO_PAGO_ASSINATURAS_BACK_URL
+    ) {
+      throw new BadRequestException('O cartão recorrente está indisponível.');
+    }
+    return {
+      metodoPagamento,
+      organizacao,
+      usuario: { ...usuario, senha: dto.usuario.senha },
+    };
   }
 
   private hashCadastro(dto: CreateCadastroInicialDto): string {

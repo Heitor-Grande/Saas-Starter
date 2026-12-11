@@ -81,6 +81,34 @@ O webhook valida a assinatura, consulta a Order pela API e aplica seu estado em 
 
 `GET /pagamentos` lista o estado persistido das mensalidades da organização autenticada. A tela usa essa rota ao abrir e durante a espera pela confirmação de um Pix válido, no intervalo definido em **Configurações Globais → Pix**, com padrão de 5 segundos. `POST /pagamentos/:id/pix` solicita a emissão do Pix. `POST /pagamentos/ativacao/pix` prepara a primeira mensalidade para uma organização Pix pendente que ainda não a recebeu.
 
+Se a confirmação ainda não aparecer, **Verificar pagamento** consulta a Order já emitida via `POST /pagamentos/:id/pix/verificar` e aplica o estado oficial pelo mesmo fluxo do webhook.
+
+O backend também concilia Orders Pix pendentes ao iniciar e após o **Intervalo de atualização Pix**, inclusive com a tela fechada. Os logs do NestJS registram o início e o fim de cada ciclo de faturamento e de atualização Pix com a data e a hora da execução.
+
+A cada ciclo de faturamento, o backend marca como `ATRASADO` a organização que tiver uma mensalidade Pix ou da assinatura de cartão atual vencida e em aberto. O atraso começa no dia seguinte ao vencimento, no horário de São Paulo. Enquanto o status estiver em atraso, o acesso da organização fica restrito a **Pagamentos**. A confirmação do pagamento libera as demais áreas se não houver outra pendência.
+
+### Assinaturas mensais no cartão
+
+O responsável escolhe cartão no cadastro de uma nova organização e autoriza a cobrança recorrente em `/pagamentos` após confirmar o e-mail e entrar. O Mercado Pago recebe os dados do cartão em campos seguros. O backend recebe apenas o token de autorização e usa o valor do plano no banco.
+
+Antes de habilitar o cadastro com cartão, aplique em ordem as migrations aprovadas `21-assinaturas-credito.sql` e `22-mensalidades-credito.sql`. Configure `MERCADO_PAGO_ASSINATURAS_BACK_URL` com a URL HTTPS do frontend terminada em `/pagamentos`, `NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY` no frontend e o Access Token e a chave de webhook no backend. Use credenciais da mesma aplicação do Mercado Pago. Habilite os eventos `subscription_preapproval` e `subscription_authorized_payment` no webhook existente, além do evento de Order para Pix.
+
+A autorização do cartão mantém o cadastro pendente até a confirmação da primeira mensalidade. Uma recusa mantém o responsável em `/pagamentos`, inclusive enquanto houver retentativas. A aprovação posterior libera as demais áreas quando todas as mensalidades recusadas estiverem quitadas e a assinatura continuar válida.
+
+Ao receber a autorização da assinatura, o backend procura a primeira fatura no Mercado Pago. O backend também concilia as ativações ao iniciar e após o intervalo definido em **Configurações Globais → Crédito**, com padrão de 60 segundos, inclusive com a tela `/pagamentos` fechada. As duas formas reaproveitam o processamento do webhook de fatura. A migration `23-intervalo-conciliacao-credito.sql` adiciona esse parâmetro ao banco.
+
+Se o envio da autorização terminar sem resposta conclusiva, o backend procura a assinatura pela referência original nas consultas de conciliação. Quando encontra a assinatura, vincula o registro local e atualiza o status. Após cinco minutos do envio, uma busca completa sem assinatura correspondente libera o formulário para nova tentativa. Falhas na consulta mantêm a tentativa em análise.
+
+O responsável pode cancelar a assinatura de cartão em **Pagamentos**. A rota `POST /pagamentos/credito/cancelar` usa a organização da sessão autenticada e confirma o encerramento da recorrência com o Mercado Pago antes de registrar o cancelamento. A organização passa a acessar apenas a área de Pagamentos, onde o histórico de mensalidades permanece disponível.
+
+Em **Pagamentos**, o responsável pode trocar entre Pix e cartão com a organização paga, pendente ou em atraso. A troca consulta ou encerra cobranças em curso antes de habilitar o novo meio. Se uma transação ainda estiver em processamento, aguarde a confirmação para concluir a troca. As mensalidades em aberto preservam valor e vencimento. O histórico mantém as cobranças já pagas e as transferências.
+
+Na troca para cartão, as mensalidades transferidas podem ser pagas individualmente em **Pagamentos**. A autorização da recorrência é feita no formulário de assinatura, e o primeiro vencimento da recorrência fica após as competências já emitidas. Na troca para Pix, a recorrência anterior é encerrada no Mercado Pago. Uma competência já paga continua quitada, e o Pix recorrente começa na próxima competência.
+
+Antes de disponibilizar a reativação, aplique a migration `25-assinatura-das-mensalidades-credito.sql` após aprovação. Ela vincula as faturas existentes à assinatura que as originou, para que o pagamento de uma assinatura antiga não libere o acesso de uma nova.
+
+Antes de disponibilizar a troca de forma de pagamento, aplique também a migration `26-troca-forma-pagamento.sql` após aprovação. As cobranças avulsas no cartão usam a Orders API e o evento **Order (Mercado Pago)** do webhook existente.
+
 ## Objetivo final
 
 Construir uma fundação backend modular, simples e reutilizável, permitindo a evolução de diferentes produtos SaaS sem comprometer a manutenção do projeto.

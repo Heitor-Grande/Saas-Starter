@@ -45,12 +45,12 @@ export function statusReembolsoPix(
 }
 
 /** Executa uma operação na Orders API com timeout e sem expor credenciais. */
-export async function consultarOrdersPix(
+export async function consultarOrdersPix<T = OrderPix>(
   rota: string,
   metodo: 'GET' | 'POST',
   chave?: string,
   dados?: object,
-): Promise<OrderPix> {
+): Promise<T> {
   const token = process.env.MERCADO_PAGO_ACCESS_TOKEN;
   if (!token) throw new Error('Access Token do Mercado Pago indisponível.');
   const base = new URL(
@@ -88,7 +88,17 @@ export async function consultarOrdersPix(
     });
     throw new ErroOrdersPix(resposta.status, codigos);
   }
-  const order = (await resposta.json()) as OrderPix;
+  return (await resposta.json()) as T;
+}
+
+/** Confere o formato mínimo das respostas que representam uma Order individual. */
+export async function consultarOrder(
+  rota: string,
+  metodo: 'GET' | 'POST',
+  chave?: string,
+  dados?: object,
+): Promise<OrderPix> {
+  const order = await consultarOrdersPix<OrderPix>(rota, metodo, chave, dados);
   if (
     !order ||
     typeof order.id !== 'string' ||
@@ -106,6 +116,7 @@ export function validarOrderPix(
   referencia: string,
   valor: string,
   id?: string,
+  metodo: 'PIX' | 'CREDITO' = 'PIX',
 ) {
   const pagamento = order.transactions?.payments?.[0];
   if (
@@ -115,8 +126,10 @@ export function validarOrderPix(
     (pagamento &&
       (order.transactions?.payments?.length !== 1 ||
         pagamento.amount !== valor ||
-        pagamento.payment_method?.id !== 'pix' ||
-        pagamento.payment_method.type !== 'bank_transfer'))
+        (metodo === 'CREDITO'
+          ? pagamento.payment_method?.type !== 'credit_card'
+          : pagamento.payment_method?.id !== 'pix' ||
+            pagamento.payment_method.type !== 'bank_transfer')))
   ) {
     throw new Error('A Order diverge da tentativa Pix registrada.');
   }

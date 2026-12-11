@@ -1,4 +1,5 @@
 export type CreateCadastroInicialDto = {
+  metodoPagamento?: 'PIX' | 'CREDITO';
   organizacao: CreateCadastroInicialOrganizacaoDto;
   usuario: CreateCadastroInicialUsuarioDto;
 };
