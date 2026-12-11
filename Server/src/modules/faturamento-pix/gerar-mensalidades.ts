@@ -36,12 +36,13 @@ export async function garantirMensalidadeAtivacaoPix(
   const { rows: geradas } = await client.query<MensalidadeGerada>(
     `INSERT INTO mensalidades_pix (id, organizacaoid, competencia, vencimento, valor)
      SELECT gen_random_uuid(), o.id, o.primeira_competencia_pix,
-            public.vencimento_mensalidade_pix(o.primeira_competencia_pix, o.datacriacao::date),
+            public.vencimento_mensalidade_pix(o.primeira_competencia_pix,
+              COALESCE(make_date(2000, 1, o.dia_vencimento_pix), o.datacriacao::date)),
             p.valor
      FROM organizacoes o JOIN planos p ON p.id = o.planoid
      WHERE o.id = $1 AND o.opcao_pagamento = 'PIX' AND o.status_pagamento = 'PENDENTE'
        AND o.primeira_competencia_pix IS NOT NULL AND p.valor > 0
-       AND NOT EXISTS (SELECT 1 FROM mensalidades_pix m WHERE m.organizacaoid = o.id)
+       AND o.primeira_competencia_pix <= date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo')::date
      ON CONFLICT (organizacaoid, competencia) DO NOTHING
      RETURNING id, organizacaoid, competencia::text, vencimento::text, valor`,
     [organizacaoId],
@@ -66,10 +67,17 @@ export async function gerarMensalidadesPix(
   hoje: string,
 ): Promise<number> {
   const { rows } = await client.query<MensalidadeGerada>(
-    `INSERT INTO mensalidades_pix (id, organizacaoid, competencia, vencimento, valor)
+    `WITH organizacoes_pix AS MATERIALIZED (
+       SELECT id, planoid, primeira_competencia_pix, datacriacao, dia_vencimento_pix
+       FROM organizacoes WHERE opcao_pagamento = 'PIX'
+         AND primeira_competencia_pix IS NOT NULL
+         AND primeira_competencia_pix <= date_trunc('month', ($1::date + 5)::timestamp)::date
+       ORDER BY id FOR UPDATE SKIP LOCKED
+     )
+     INSERT INTO mensalidades_pix (id, organizacaoid, competencia, vencimento, valor)
      SELECT gen_random_uuid(), o.id, mes.competencia::date,
             calendario.vencimento, p.valor
-     FROM organizacoes o
+     FROM organizacoes_pix o
      JOIN planos p ON p.id = o.planoid
      CROSS JOIN LATERAL generate_series(
        o.primeira_competencia_pix::timestamp,
@@ -77,10 +85,12 @@ export async function gerarMensalidadesPix(
        interval '1 month'
      ) AS mes(competencia)
      CROSS JOIN LATERAL (
-       SELECT public.vencimento_mensalidade_pix(mes.competencia::date, o.datacriacao::date) AS vencimento
+       SELECT public.vencimento_mensalidade_pix(mes.competencia::date,
+         COALESCE(make_date(2000, 1, o.dia_vencimento_pix), o.datacriacao::date)) AS vencimento
      ) AS calendario
-     WHERE o.opcao_pagamento = 'PIX'
-       AND calendario.vencimento - 5 <= $1::date
+     WHERE calendario.vencimento - CASE
+       WHEN o.dia_vencimento_pix IS NOT NULL AND mes.competencia::date = o.primeira_competencia_pix THEN 0
+       ELSE 5 END <= $1::date
        AND p.valor > 0
        AND NOT EXISTS (
          SELECT 1 FROM mensalidades_pix m

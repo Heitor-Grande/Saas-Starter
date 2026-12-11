@@ -99,7 +99,7 @@ export class RecuperacaoSenhaService {
       payload.finalidade !== 'recuperacao-codigo' ||
       !/^\d{6}$/.test(codigo || '') ||
       payload.usuarioid <= 0 ||
-      !validateHash(codigo!, payload.codigoHash)
+      !validateHash(codigo, payload.codigoHash)
     ) {
       throw new UnauthorizedException('Código inválido ou expirado.');
     }

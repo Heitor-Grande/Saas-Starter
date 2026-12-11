@@ -7,7 +7,11 @@ import {
 import { postgresPool } from '../../shared/infrastructure/database/postgres/postgres';
 import { validateHash } from '../../util/bcrypt/bcrypt';
 import { generateJwt } from '../../util/jwt/jwt';
-import { ADMIN_PAGAMENTOS, exigeRegularizacaoPix, MENSAGEM_ORGANIZACAO_INDISPONIVEL } from '../faturamento-pix/acesso-pagamentos';
+import {
+  ADMIN_PAGAMENTOS,
+  exigeRegularizacaoPix,
+  MENSAGEM_ORGANIZACAO_INDISPONIVEL,
+} from '../faturamento-pix/acesso-pagamentos';
 import { verificaPermissaoUsuario } from '../../util/verificaPermissaoUsuario/verificaPermissaoUsuario';
 import type {
   LoginRequestDto,
@@ -64,7 +68,10 @@ export class LoginService {
     }
 
     const restrito = exigeRegularizacaoPix(usuario.status_pagamento);
-    if (restrito && !(await verificaPermissaoUsuario(usuario.id, ADMIN_PAGAMENTOS))) {
+    if (
+      restrito &&
+      !(await verificaPermissaoUsuario(usuario.id, ADMIN_PAGAMENTOS))
+    ) {
       throw new ForbiddenException(MENSAGEM_ORGANIZACAO_INDISPONIVEL);
     }
 

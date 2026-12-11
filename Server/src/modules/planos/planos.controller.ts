@@ -225,7 +225,6 @@ export class PlanosController {
           .json(createApiResponse(error.message, HttpStatus.CONFLICT, null));
       }
 
-      console.log(error);
       return response
         .status(HttpStatus.INTERNAL_SERVER_ERROR)
         .json(

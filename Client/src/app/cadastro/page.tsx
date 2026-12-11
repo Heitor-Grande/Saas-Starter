@@ -13,10 +13,7 @@ import {
   mascararCep,
   mascararCnpj,
   mascararCpf,
-  mascararCvv,
-  mascararNumeroCartao,
   mascararTelefone,
-  mascararValidadeCartao
 } from "@/util/mascaras";
 import {
   removerMascaraCep,
@@ -58,16 +55,11 @@ type PaymentMethod = "pix" | "credit-card";
 
 interface SignupPayment {
   method: PaymentMethod;
-  cardNumber: string;
-  holderName: string;
-  expiry: string;
-  cvv: string;
 }
 
 type OrganizationField = keyof SignupOrganization;
 type UserField = Exclude<keyof SignupUser, "active">;
-type PaymentField = Exclude<keyof SignupPayment, "method">;
-type SignupErrors = Partial<Record<OrganizationField | UserField | PaymentField, string>>;
+type SignupErrors = Partial<Record<OrganizationField | UserField, string>>;
 
 interface ApiResponse {
   message: string;
@@ -128,10 +120,6 @@ const initialUser: SignupUser = {
 
 const initialPayment: SignupPayment = {
   method: "pix",
-  cardNumber: "",
-  holderName: "",
-  expiry: "",
-  cvv: ""
 };
 
 export default function SignupPage() {
@@ -225,26 +213,13 @@ export default function SignupPage() {
     setErrors((current) => ({ ...current, [field]: undefined }));
   }
 
-  function updatePayment(field: PaymentField, value: string) {
-    setPayment((current) => ({ ...current, [field]: value }));
-    setErrors((current) => ({ ...current, [field]: undefined }));
-  }
-
   function updatePaymentMethod(method: PaymentMethod) {
-    setPayment((current) => ({ ...current, method }));
-    if (method === "pix") {
-      setErrors((current) => ({
-        ...current,
-        cardNumber: undefined,
-        holderName: undefined,
-        expiry: undefined,
-        cvv: undefined
-      }));
-    }
+    setPayment({ method });
   }
 
   function buildSignupPayload() {
     return {
+      metodoPagamento: payment.method === "pix" ? "PIX" : "CREDITO",
       organizacao: {
         nome: organization.name.trim(),
         cnpj: removerMascaraCnpj(organization.cnpj),
@@ -342,12 +317,6 @@ export default function SignupPage() {
     if (!validacaoSenha.valida) nextErrors.password = validacaoSenha.erros.join(" ");
     if (user.password !== user.passwordConfirmation) {
       nextErrors.passwordConfirmation = "As senhas não coincidem.";
-    }
-    if (payment.method === "credit-card") {
-      if (!payment.cardNumber.trim()) nextErrors.cardNumber = "Informe o número do cartão.";
-      if (!payment.holderName.trim()) nextErrors.holderName = "Informe o nome do titular.";
-      if (!payment.expiry.trim()) nextErrors.expiry = "Informe a validade.";
-      if (!payment.cvv.trim()) nextErrors.cvv = "Informe o código de segurança.";
     }
 
     setErrors(nextErrors);
@@ -553,74 +522,10 @@ export default function SignupPage() {
                   onChange={(event) => updatePaymentMethod(event.target.value as PaymentMethod)}
                 >
                   <option value="pix">PIX</option>
-                  <option value="credit-card">Cartão de crédito</option>
+                  {process.env.NEXT_PUBLIC_MERCADO_PAGO_PUBLIC_KEY && <option value="credit-card">Crédito</option>}
                 </FormSelect>
               </Col>
 
-              {payment.method === "pix" ? (
-                <Col xs={12}>
-                  <p className="signup-payment-note">
-                    Nenhuma outra informação é necessária para pagamento via PIX.
-                  </p>
-                </Col>
-              ) : (
-                <>
-                  <Col md={6}>
-                    <FormInput
-                      id="signupCardNumber"
-                      label="Número do cartão"
-                      value={payment.cardNumber}
-                      inputMode="numeric"
-                      autoComplete="cc-number"
-                      maxLength={19}
-                      placeholder="0000 0000 0000 0000"
-                      onChange={(event) => updatePayment("cardNumber", mascararNumeroCartao(event.target.value))}
-                      error={errors.cardNumber}
-                      required
-                    />
-                  </Col>
-                  <Col md={6}>
-                    <FormInput
-                      id="signupCardHolder"
-                      label="Nome do titular"
-                      value={payment.holderName}
-                      autoComplete="cc-name"
-                      onChange={(event) => updatePayment("holderName", event.target.value)}
-                      error={errors.holderName}
-                      required
-                    />
-                  </Col>
-                  <Col md={3}>
-                    <FormInput
-                      id="signupCardExpiry"
-                      label="Validade"
-                      value={payment.expiry}
-                      inputMode="numeric"
-                      autoComplete="cc-exp"
-                      maxLength={5}
-                      placeholder="MM/AA"
-                      onChange={(event) => updatePayment("expiry", mascararValidadeCartao(event.target.value))}
-                      error={errors.expiry}
-                      required
-                    />
-                  </Col>
-                  <Col md={3}>
-                    <FormInput
-                      id="signupCardCvv"
-                      label="Código de segurança (CVV)"
-                      type="password"
-                      value={payment.cvv}
-                      inputMode="numeric"
-                      autoComplete="cc-csc"
-                      maxLength={4}
-                      placeholder="000"
-                      onChange={(event) => updatePayment("cvv", mascararCvv(event.target.value))}
-                      error={errors.cvv}
-                      required
-                    />
-                  </Col>
-                </>
-              )}
             </Row>
           </section>
         </div>

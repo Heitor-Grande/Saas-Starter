@@ -68,10 +68,10 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
     }
 
     void verificarAcesso();
-    window.addEventListener("pix-confirmado", verificarAcesso);
+    window.addEventListener("pagamento-atualizado", verificarAcesso);
     return () => {
       controle?.abort();
-      window.removeEventListener("pix-confirmado", verificarAcesso);
+      window.removeEventListener("pagamento-atualizado", verificarAcesso);
     };
   }, [pathname, router]);
 
@@ -112,7 +112,7 @@ export default function DashboardLayout({ children }: DashboardLayoutProps) {
         <main className={restrito ? `app-content ${styles.conteudoRestrito}` : "app-content"}>
           {restrito && (
             <Alert variant="warning" role="status" className={`mb-0 ${styles.aviso}`}>
-              <span>Regularize o pagamento via Pix para acessar as demais áreas.</span>
+              <span>Regularize o pagamento para acessar as demais áreas.</span>
               <Button type="button" variant="outline-secondary" size="sm" onClick={() => {
               document.cookie = "token=; Max-Age=0; Path=/; SameSite=Lax";
               router.replace("/login");

@@ -21,8 +21,10 @@ import { MinhaOrganizacaoService } from './minha-organizacao.service';
 @SetMetadata(PERMISSAO_NECESSARIA_KEY, 'VisualizarOrganização')
 @Controller('minha-organizacao')
 export class MinhaOrganizacaoController {
+  /** Recebe o serviço que consulta e atualiza a organização da sessão. */
   constructor(private readonly service: MinhaOrganizacaoService) {}
 
+  /** Retorna os dados da organização identificada pelo JWT. */
   @Get()
   async findAuthenticated(
     @Req() request: JwtAuthenticatedRequest,
@@ -42,10 +44,24 @@ export class MinhaOrganizacaoController {
           ),
         );
     } catch (error) {
-      return this.handleError(error, response, 'consultar');
+      if (error instanceof NotFoundException) {
+        return response
+          .status(HttpStatus.NOT_FOUND)
+          .json(createApiResponse(error.message, HttpStatus.NOT_FOUND, null));
+      }
+      return response
+        .status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .json(
+          createApiResponse(
+            'Erro ao consultar a organização.',
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            null,
+          ),
+        );
     }
   }
 
+  /** Aplica os dados do formulário à organização do JWT e retorna a organização atualizada. */
   @SetMetadata(PERMISSAO_NECESSARIA_KEY, 'atualizarOrganização')
   @Put()
   async updateAuthenticated(
@@ -69,38 +85,30 @@ export class MinhaOrganizacaoController {
           ),
         );
     } catch (error) {
-      return this.handleError(error, response, 'atualizar');
-    }
-  }
-
-  private handleError(
-    error: unknown,
-    response: Response,
-    operacao: 'consultar' | 'atualizar',
-  ): Response {
-    if (error instanceof BadRequestException) {
+      if (error instanceof BadRequestException) {
+        return response
+          .status(HttpStatus.BAD_REQUEST)
+          .json(createApiResponse(error.message, HttpStatus.BAD_REQUEST, null));
+      }
+      if (error instanceof NotFoundException) {
+        return response
+          .status(HttpStatus.NOT_FOUND)
+          .json(createApiResponse(error.message, HttpStatus.NOT_FOUND, null));
+      }
+      if (error instanceof ConflictException) {
+        return response
+          .status(HttpStatus.CONFLICT)
+          .json(createApiResponse(error.message, HttpStatus.CONFLICT, null));
+      }
       return response
-        .status(HttpStatus.BAD_REQUEST)
-        .json(createApiResponse(error.message, HttpStatus.BAD_REQUEST, null));
+        .status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .json(
+          createApiResponse(
+            'Erro ao atualizar a organização.',
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            null,
+          ),
+        );
     }
-    if (error instanceof NotFoundException) {
-      return response
-        .status(HttpStatus.NOT_FOUND)
-        .json(createApiResponse(error.message, HttpStatus.NOT_FOUND, null));
-    }
-    if (error instanceof ConflictException) {
-      return response
-        .status(HttpStatus.CONFLICT)
-        .json(createApiResponse(error.message, HttpStatus.CONFLICT, null));
-    }
-    return response
-      .status(HttpStatus.INTERNAL_SERVER_ERROR)
-      .json(
-        createApiResponse(
-          `Erro ao ${operacao} a organização.`,
-          HttpStatus.INTERNAL_SERVER_ERROR,
-          null,
-        ),
-      );
   }
 }

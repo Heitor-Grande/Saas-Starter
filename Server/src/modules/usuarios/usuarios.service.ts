@@ -296,7 +296,7 @@ export class UsuariosService {
         'A variável de ambiente BCRYPT_SALT_ROUNDS é inválida.',
       );
     }
-    return generateHash(senha!, saltRounds);
+    return generateHash(senha, saltRounds);
   }
 
   private validarId(id: number): void {
