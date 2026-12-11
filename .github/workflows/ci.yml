@@ -12,6 +12,9 @@ jobs:
     name: Build and Tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Server
     env:
       DATABASE_HOST: localhost
       DATABASE_PORT: "5432"
@@ -35,15 +38,17 @@ jobs:
       MERCADO_PAGO_ACCESS_TOKEN: access-token-exclusivo-para-testes
       MERCADO_PAGO_WEBHOOK_KEY: webhook-key-exclusiva-para-testes
       MERCADO_PAGO_EXPIRATION_TIME: PT30M
+      MERCADO_PAGO_ASSINATURAS_BACK_URL: https://example.test/pagamentos
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: Server/package-lock.json
 
       - name: Install dependencies
         run: npm ci
